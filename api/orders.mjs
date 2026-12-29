@@ -1,15 +1,17 @@
 // POST /api/orders  { productId, name, email }
 // Creates a pending order for the product's seller.
 // Two kinds of shop:
-//   - The owner's shop (has a webhook secret): shows the seller's DuitNow QR. Payment is matched automatically.
+//   - The owner's shop (has a webhook secret): shows the seller's DuitNow QR. Payment is matched automatically,
+//     and the order expires after 30 minutes if unpaid.
 //   - Every other shop (manual): shows the seller's WhatsApp number. The buyer pays by agreement with the seller,
-//     and the seller accepts the order in their shop manager. The file is then emailed to the buyer.
+//     and the seller accepts the payment in their shop manager, which completes the order and emails the file.
+//     If it is not accepted within 2 days, the order expires and is cancelled.
 // Each order gets a unique sen (01–99) per seller so the amount can be told apart from other pending orders.
 import { sb, send, readBody, expireOldOrders, ringgitText } from './_shop-core.mjs';
 import { sendMail, esc } from './_mail.mjs';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MANUAL_HOURS = 7 * 24; // manual orders stay open for a week while the buyer arranges payment
+const MANUAL_HOURS = 48; // manual orders stay open for 2 days while the buyer arranges payment
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -60,7 +62,7 @@ export default async function handler(req, res) {
       const amountText = ringgitText(row.amount_cents);
       const payLine = auto
         ? 'Pay the exact amount using the QR on the M-ID Marketplace. Your file is emailed to you once the payment is confirmed.'
-        : `Message ${esc(seller.display_name)} on WhatsApp (+${esc(phoneDigits)}) to arrange payment, quoting the order ID. Your file is emailed to you once the seller accepts the payment.`;
+        : `Message ${esc(seller.display_name)} on WhatsApp (+${esc(phoneDigits)}) to arrange payment, quoting the order ID. Your file is emailed to you once the seller accepts the payment. If it is not accepted within 2 days, the order is cancelled.`;
 
       // Emails never block the order: sendMail returns false if mail isn't set up.
       await Promise.all([
@@ -77,7 +79,7 @@ export default async function handler(req, res) {
           subject: `New order ${row.id}`,
           html: `<p>New order <strong>${esc(row.id)}</strong></p>
             <p>Item: ${esc(product.title)}<br>Amount: <strong>${esc(amountText)}</strong><br>Buyer: ${esc(name)} &lt;${esc(email)}&gt;</p>
-            <p>${auto ? 'Watch for the matching bank notification to confirm payment.' : 'Once you have received the payment, accept the order in your shop manager to send the file.'}</p>`,
+            <p>${auto ? 'Watch for the matching bank notification to confirm payment.' : 'Once the buyer has paid you, accept the order in your shop manager to send the file. Unaccepted orders are cancelled after 2 days.'}</p>`,
         }),
       ]);
 
