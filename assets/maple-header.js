@@ -2,7 +2,7 @@
  *
  * The same header (maple-shell.js: menu · brand · … · messages · Studio · light/dark) now also stays on top of
  * star-layout cards, whose own in-card header is hidden inside the app. This file adds:
- *  · desktop navigation links (Home · Explore · Profile) and an Alerts shortcut, mobile keeps the slide-out menu
+ *  · desktop navigation links (Home · Explore · Profile · Marketplace) and an Alerts shortcut, mobile keeps the slide-out menu
  *  · a "View" control that only appears on a profile, built from THAT owner's published Studio settings:
  *      theme picker (if "Let visitors switch theme" is on, limited to the owner's chosen themes),
  *      language (if "Language selector" is on, star cards), card sounds (if "Show the sound button" is on).
@@ -64,6 +64,7 @@
     var pg = document.body.dataset.page || 'home', inn = signedIn();
     var L = [['home', '/', inn ? 'Feed' : 'Home'], ['explore', '/#explore', 'Explore']];
     if (inn) L.push(['profile', '/profile', 'Profile']);
+    L.push(['marketplace', '/sell', 'Marketplace']);
     var html = L.map(function (x) { var on = pg === x[0]; return '<a href="' + x[1] + '" data-link class="tb-nl' + (on ? ' on' : '') + '"' + (on ? ' aria-current="page"' : '') + '>' + x[2] + '</a>'; }).join('');
     if (nav.__h !== html) { nav.__h = html; nav.innerHTML = html; }
     var alerts = document.querySelector('#sh-drawer [data-act="alerts"]');
