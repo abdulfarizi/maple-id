@@ -17,6 +17,14 @@
       "destination": "/sell/index.html"
     },
     {
+      "source": "/sell/manage",
+      "destination": "/sell/manage.html"
+    },
+    {
+      "source": "/studio/market",
+      "destination": "/sell/manage.html"
+    },
+    {
       "source": "/sell/:id",
       "destination": "/sell/item.html"
     },
