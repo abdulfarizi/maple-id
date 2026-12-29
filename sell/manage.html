@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en" data-theme="grape">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#0f0d0e" />
+    <meta name="color-scheme" content="dark light" />
+    <script src="/assets/maple-mode.js?v=8"></script>
+    <link rel="stylesheet" href="/assets/maple-mode.css?v=4" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=2" />
+    <title>Marketplace items · M-ID</title>
+    <meta name="robots" content="noindex" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/assets/maple.css?v=3" />
+    <link rel="stylesheet" href="/assets/themes.css?v=4" />
+    <link rel="stylesheet" href="/assets/maple-theme.css?v=4" />
+    <link rel="stylesheet" href="/assets/glass.css?v=4" />
+    <link rel="stylesheet" href="/assets/card-ui.css?v=2" />
+    <link rel="stylesheet" href="/assets/maple-ui.css?v=5" />
+    <link rel="stylesheet" href="/assets/maple-shell.css?v=2" />
+    <link rel="stylesheet" href="/assets/maple-m.css?v=4" />
+    <link rel="stylesheet" href="/assets/maple-header.css?v=14" />
+    <link rel="stylesheet" href="/assets/maple-polish.css?v=7" />
+    <style>
+      .mg-main { position: relative; z-index: 1; max-width: 720px; margin: 0 auto; padding: 96px 18px 72px; color: var(--text); font-family: inherit; }
+      .mg-title { margin: 0 0 6px; font-size: clamp(24px, 5vw, 32px); font-weight: 700; }
+      .mg-lede { margin: 0 0 22px; font-size: 14px; line-height: 1.5; opacity: .72; }
+      .mg-panel { box-sizing: border-box; padding: 18px; margin-bottom: 14px; border-radius: 20px; background: var(--card, var(--panel-solid)); border: 1px solid color-mix(in srgb, var(--ink) 11%, transparent); }
+      .mg-panel h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+      .mg-label { display: block; margin: 12px 0 6px; font-size: 13px; font-weight: 600; }
+      .mg-input, .mg-area { box-sizing: border-box; width: 100%; padding: 11px 13px; font: inherit; font-size: 15px; color: var(--text); background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); border-radius: 12px; }
+      .mg-area { min-height: 70px; resize: vertical; }
+      .mg-btn { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; min-height: 42px; padding: 0 16px; margin-top: 12px; border-radius: 12px; background: var(--accent, #ff6a3d); color: var(--on-accent, #fff); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+      .mg-btn:disabled { opacity: .5; cursor: default; }
+      .mg-btn--ghost { background: color-mix(in srgb, var(--ink) 8%, transparent); color: inherit; border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); }
+      .mg-row { display: grid; grid-template-columns: 1fr 120px; gap: 10px; }
+      .mg-check { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; }
+      .mg-meta { margin: 0 0 10px; font-size: 12px; opacity: .6; overflow-wrap: anywhere; }
+      .mg-msg { margin: 10px 0 0; font-size: 13px; }
+      .mg-msg.bad { color: #f87171; }
+      .mg-msg.good { color: #4ade80; }
+      .mg-empty { text-align: center; padding: 30px 10px; font-size: 14px; opacity: .65; }
+      .hidden { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <div class="grid-bg" aria-hidden="true"></div>
+    <div class="grain" aria-hidden="true"></div>
+    <header class="topbar">
+      <a href="/" class="brand" aria-label="M-ID home"><img class="brand-emblem" src="/assets/maple-mid-emblem.png?v=1" alt="" aria-hidden="true" width="740" height="593"/><img class="brand-wordmark" src="/assets/maple-mid-wordmark.png?v=1" alt="M-ID — Your Digital ID" width="905" height="316"/></a>
+      <nav id="nav-actions"></nav>
+    </header>
+
+    <main class="mg-main">
+      <h1 class="mg-title">Marketplace items</h1>
+      <p class="mg-lede">Add and edit the items shown on the M-ID Marketplace. Upload the file here, and buyers receive it after payment.</p>
+
+      <div id="gate" class="mg-panel hidden">
+        <p class="mg-msg bad" id="gateMsg">Please log in on the M-ID home page, then come back to this page.</p>
+      </div>
+
+      <section id="workspace" class="hidden">
+        <div class="mg-panel">
+          <h2>Add an item</h2>
+          <form id="addForm" autocomplete="off">
+            <label class="mg-label" for="t">Title</label>
+            <input class="mg-input" id="t" required maxlength="80">
+            <label class="mg-label" for="d">Description</label>
+            <textarea class="mg-area" id="d" maxlength="400"></textarea>
+            <div class="mg-row">
+              <div>
+                <label class="mg-label" for="p">Price (RM)</label>
+                <input class="mg-input" id="p" type="number" min="1" step="1" required>
+              </div>
+              <div>
+                <label class="mg-label" for="f">File</label>
+                <input class="mg-input" id="f" type="file" required>
+              </div>
+            </div>
+            <button class="mg-btn" id="addBtn" type="submit">Upload and add</button>
+            <p class="mg-msg" id="addMsg"></p>
+          </form>
+        </div>
+
+        <div id="list"><p class="mg-empty">Loading your items…</p></div>
+      </section>
+    </main>
+
+    <script>
+const SB_URL = 'https://qebbuxixnqsqjuprfpyv.supabase.co';
+const SB_KEY = 'sb_publishable_Qv4cn8rMnLdciXrOR6EjVg_AmG8vMIV';
+let token = null;
+
+function readToken() {
+  try {
+    const g = JSON.parse(localStorage.getItem('gotrue.user') || 'null');
+    if (g && g.token && g.token.access_token) return g.token.access_token;
+  } catch {}
+  const m = document.cookie.match(/(?:^|; )nf_jwt=([^;]*)/);
+  return m ? decodeURIComponent(m[1]) : null;
+}
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
+function msg(el, text, bad) { el.textContent = text; el.className = 'mg-msg ' + (bad ? 'bad' : 'good'); }
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, {
+    ...opts,
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token, ...(opts.headers || {}) },
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'Something went wrong.');
+  return data;
+}
+
+function safeName(name) {
+  return String(name).normalize('NFKD').replace(/[^A-Za-z0-9._ -]/g, '').replace(/\s+/g, '-').slice(0, 120) || 'file';
+}
+
+async function load() {
+  const list = document.getElementById('list');
+  try {
+    const data = await api('/api/manage');
+    const items = data.products || [];
+    if (!items.length) { list.innerHTML = '<p class="mg-empty">No items yet. Add your first one above.</p>'; return; }
+    list.innerHTML = items.map((p) => `
+      <div class="mg-panel" data-id="${esc(p.id)}">
+        <p class="mg-meta">File: ${esc(p.file_path)}</p>
+        <label class="mg-label">Title</label>
+        <input class="mg-input" data-k="title" value="${esc(p.title)}" maxlength="80">
+        <label class="mg-label">Description</label>
+        <textarea class="mg-area" data-k="description" maxlength="400">${esc(p.description || '')}</textarea>
+        <div class="mg-row">
+          <div>
+            <label class="mg-label">Price (RM)</label>
+            <input class="mg-input" data-k="price_ringgit" type="number" min="1" step="1" value="${esc(p.price_ringgit)}">
+          </div>
+          <div></div>
+        </div>
+        <label class="mg-check"><input type="checkbox" data-k="active" ${p.active ? 'checked' : ''}> Show on the marketplace</label>
+        <button class="mg-btn" type="button" data-save>Save</button>
+        <p class="mg-msg"></p>
+      </div>`).join('');
+    list.querySelectorAll('[data-save]').forEach((btn) => btn.addEventListener('click', async () => {
+      const card = btn.closest('[data-id]');
+      const body = {};
+      card.querySelectorAll('[data-k]').forEach((el) => {
+        body[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value;
+      });
+      const out = card.querySelector('.mg-msg');
+      btn.disabled = true;
+      try {
+        await api('/api/manage?id=' + encodeURIComponent(card.dataset.id), { method: 'PATCH', body: JSON.stringify(body) });
+        msg(out, 'Saved.', false);
+      } catch (err) {
+        msg(out, err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }));
+  } catch (err) {
+    list.innerHTML = `<p class="mg-msg bad">${esc(err.message)}</p>`;
+  }
+}
+
+document.getElementById('addForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const out = document.getElementById('addMsg');
+  const btn = document.getElementById('addBtn');
+  const file = document.getElementById('f').files[0];
+  if (!file) { msg(out, 'Choose a file first.', true); return; }
+  btn.disabled = true;
+  try {
+    // 1. upload the file to the private bucket, using the seller's own login
+    const path = Date.now().toString(36) + '-' + safeName(file.name);
+    const up = await fetch(`${SB_URL}/storage/v1/object/digital-goods/${encodeURIComponent(path)}`, {
+      method: 'POST',
+      headers: { apikey: SB_KEY, authorization: 'Bearer ' + token, 'content-type': file.type || 'application/octet-stream' },
+      body: file,
+    });
+    if (!up.ok) throw new Error('Upload failed. Check that you are the seller and try again.');
+    // 2. save the item, pointing at that file
+    await api('/api/manage', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: document.getElementById('t').value,
+        description: document.getElementById('d').value,
+        price_ringgit: document.getElementById('p').value,
+        file_path: path,
+      }),
+    });
+    msg(out, 'Added. It is now on the marketplace.', false);
+    e.target.reset();
+    load();
+  } catch (err) {
+    msg(out, err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+token = readToken();
+if (!token) {
+  document.getElementById('gate').classList.remove('hidden');
+} else {
+  document.getElementById('workspace').classList.remove('hidden');
+  load();
+}
+    </script>
+  </body>
+</html>
