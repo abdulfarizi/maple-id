@@ -1,8 +1,13 @@
-// Shared helpers for the digital goods shop. Server-only: uses the service role key from Vercel env vars.
+// Shared helpers for the digital goods marketplace. Server-only: uses the service role key from Vercel env vars.
 // Never import this from browser code and never commit the key.
+import { createHash } from 'node:crypto';
 
 export const SB_URL = process.env.SUPABASE_URL;
 export const SB_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+export function sha256Hex(s) {
+  return createHash('sha256').update(String(s)).digest('hex');
+}
 
 export function send(res, status, body) {
   res.statusCode = status;
