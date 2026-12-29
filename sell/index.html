@@ -9,8 +9,8 @@
     <link rel="stylesheet" href="/assets/maple-mode.css?v=4" />
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=2" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-icon.png?v=2" />
-    <title>Cell market · M-ID</title>
-    <meta name="description" content="Cell market: digital items from M-ID sellers." />
+    <title>M-ID Marketplace</title>
+    <meta name="description" content="M-ID Marketplace: digital items from M-ID sellers." />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&family=Unbounded:wght@600;700&family=Manrope:wght@400;500;600;650;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -25,7 +25,7 @@
     <link rel="stylesheet" href="/assets/maple-header.css?v=14" />
     <link rel="stylesheet" href="/assets/maple-polish.css?v=7" />
     <style>
-      /* Cell market: uses the site's own theme variables so it matches the card pages in Light and Dark. */
+      /* Marketplace: uses the site's own theme variables so it matches the card pages in Light and Dark. */
       .cm-main { position: relative; z-index: 1; max-width: 720px; margin: 0 auto; padding: 96px 18px 72px; color: var(--text); font-family: inherit; }
       .cm-eyebrow { margin: 0 0 6px; font: 500 11px/1 var(--mono, ui-monospace, monospace); letter-spacing: .14em; text-transform: uppercase; opacity: .6; }
       .cm-title { margin: 0 0 6px; font-size: clamp(26px, 5vw, 34px); font-weight: 700; letter-spacing: -.01em; }
@@ -68,8 +68,8 @@
     </header>
 
     <main class="cm-main">
-      <p class="cm-eyebrow">M-ID · Marketplace</p>
-      <h1 class="cm-title">Cell market</h1>
+      <p class="cm-eyebrow">M-ID · Digital goods</p>
+      <h1 class="cm-title">M-ID Marketplace</h1>
       <p class="cm-lede">Digital items from M-ID sellers. You pay the seller's own QR, and the file comes to you once payment is confirmed.</p>
 
       <div id="products"><p class="cm-empty">Loading…</p></div>
@@ -142,7 +142,7 @@ async function loadMarket() {
       orderForm.scrollIntoView({ behavior: 'smooth' });
     }));
   } catch {
-    productsEl.innerHTML = '<p class="cm-error">Could not load the market. Please refresh.</p>';
+    productsEl.innerHTML = '<p class="cm-error">Could not load the marketplace. Please refresh.</p>';
   }
 }
 
