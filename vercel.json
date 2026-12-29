@@ -17,6 +17,10 @@
       "destination": "/sell/index.html"
     },
     {
+      "source": "/sell/:id",
+      "destination": "/sell/item.html"
+    },
+    {
       "source": "/((?!api/|assets/).*)",
       "destination": "/index.html"
     }
