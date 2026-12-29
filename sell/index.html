@@ -1,61 +1,102 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>M-ID · Cell market</title>
-<style>
-  :root { color-scheme: light dark; --fg:#111; --bg:#fff; --muted:#666; --line:#ddd; --accent:#1d6fe0; }
-  @media (prefers-color-scheme: dark) { :root { --fg:#f2f2f2; --bg:#111; --muted:#9a9a9a; --line:#333; --accent:#5b9dff; } }
-  * { box-sizing: border-box; }
-  body { margin:0; font: 16px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
-  main { max-width: 640px; margin: 0 auto; padding: 24px 16px 64px; }
-  h1 { font-size: 1.5rem; margin: 0 0 4px; }
-  h2 { font-size: 1.05rem; margin: 24px 0 8px; }
-  .card { border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:12px; }
-  .price { font-weight:600; }
-  .muted { color:var(--muted); font-size:.9rem; }
-  label { display:block; margin:12px 0 4px; font-weight:600; }
-  input { width:100%; padding:10px; font:inherit; border:1px solid var(--line); border-radius:8px; background:transparent; color:var(--fg); }
-  button { margin-top:12px; padding:12px 16px; font:inherit; font-weight:600; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; width:100%; }
-  button:disabled { opacity:.5; cursor:default; }
-  .qr { display:block; max-width:280px; width:100%; margin:12px auto; border-radius:8px; }
-  .amount { font-size:1.4rem; font-weight:700; text-align:center; }
-  .error { color:#c0392b; margin-top:12px; }
-  .hidden { display:none; }
-  a.download { display:block; text-align:center; text-decoration:none; }
-</style>
-</head>
-<body>
-<main>
-  <h1>Cell market</h1>
-  <p class="muted">Digital items from M-ID sellers. You pay the seller's own QR.</p>
+<!doctype html>
+<html lang="en" data-theme="grape">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#0f0d0e" />
+    <meta name="color-scheme" content="dark light" />
+    <script src="/assets/maple-mode.js?v=8"></script>
+    <link rel="stylesheet" href="/assets/maple-mode.css?v=4" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=2" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-icon.png?v=2" />
+    <title>Cell market · M-ID</title>
+    <meta name="description" content="Cell market: digital items from M-ID sellers." />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&family=Unbounded:wght@600;700&family=Manrope:wght@400;500;600;650;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/assets/maple.css?v=3" />
+    <link rel="stylesheet" href="/assets/themes.css?v=4" />
+    <link rel="stylesheet" href="/assets/maple-theme.css?v=4" />
+    <link rel="stylesheet" href="/assets/glass.css?v=4" />
+    <link rel="stylesheet" href="/assets/card-ui.css?v=2" />
+    <link rel="stylesheet" href="/assets/maple-ui.css?v=5" />
+    <link rel="stylesheet" href="/assets/maple-shell.css?v=2" />
+    <link rel="stylesheet" href="/assets/maple-m.css?v=4" />
+    <link rel="stylesheet" href="/assets/maple-header.css?v=14" />
+    <link rel="stylesheet" href="/assets/maple-polish.css?v=7" />
+    <style>
+      /* Cell market: uses the site's own theme variables so it matches the card pages in Light and Dark. */
+      .cm-main { position: relative; z-index: 1; max-width: 720px; margin: 0 auto; padding: 96px 18px 72px; color: var(--text); font-family: inherit; }
+      .cm-eyebrow { margin: 0 0 6px; font: 500 11px/1 var(--mono, ui-monospace, monospace); letter-spacing: .14em; text-transform: uppercase; opacity: .6; }
+      .cm-title { margin: 0 0 6px; font-size: clamp(26px, 5vw, 34px); font-weight: 700; letter-spacing: -.01em; }
+      .cm-lede { margin: 0 0 26px; font-size: 14px; line-height: 1.5; opacity: .72; }
+      .cm-seller { margin: 30px 0 12px; display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; opacity: .8; }
+      .cm-seller::after { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, var(--ink) 14%, transparent); }
+      .cm-panel { position: relative; box-sizing: border-box; padding: 18px; margin-bottom: 12px; border-radius: 20px; background: var(--card, var(--panel-solid)); border: 1px solid color-mix(in srgb, var(--ink) 11%, transparent); box-shadow: 0 14px 40px -28px rgba(0,0,0,.55); }
+      .cm-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+      .cm-name { margin: 0 0 4px; font-size: 17px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+      .cm-desc { margin: 0; font-size: 13px; line-height: 1.5; opacity: .66; }
+      .cm-price { margin: 0; font-size: 18px; font-weight: 700; color: var(--accent, #ff8a3d); white-space: nowrap; }
+      .cm-btn { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; margin-top: 14px; width: 100%; border-radius: 14px; background: var(--accent, #ff6a3d); color: var(--on-accent, #fff); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+      .cm-btn:disabled { opacity: .5; cursor: default; }
+      .cm-btn:focus-visible, .cm-input:focus-visible { outline: 2px solid var(--accent, #ff8a3d); outline-offset: 2px; }
+      .cm-btn--ghost { background: color-mix(in srgb, var(--ink) 8%, transparent); color: inherit; border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); }
+      .cm-label { display: block; margin: 14px 0 6px; font-size: 13px; font-weight: 600; }
+      .cm-input { box-sizing: border-box; width: 100%; padding: 12px 14px; font: inherit; font-size: 15px; color: var(--text); background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); border-radius: 12px; }
+      .cm-chosen { margin: 0 0 4px; font-size: 13px; opacity: .72; }
+      .cm-error { margin: 12px 0 0; font-size: 13px; color: #f87171; }
+      .cm-qr { display: block; width: min(72vw, 260px); margin: 6px auto 14px; border-radius: 18px; background: #fff; padding: 10px; box-sizing: content-box; }
+      .cm-amount { margin: 0 0 6px; text-align: center; font-size: 30px; font-weight: 700; letter-spacing: -.01em; color: var(--accent, #ff8a3d); }
+      .cm-note { margin: 0 0 6px; text-align: center; font-size: 13px; line-height: 1.5; opacity: .7; }
+      .cm-status { margin: 10px 0 0; text-align: center; font-size: 13px; font-weight: 500; }
+      .cm-download { display: flex; align-items: center; justify-content: center; text-decoration: none; margin-top: 14px; min-height: 48px; border-radius: 14px; background: var(--accent, #ff6a3d); color: var(--on-accent, #fff); font-weight: 600; }
+      .cm-empty { text-align: center; padding: 40px 10px; font-size: 14px; opacity: .65; }
+      .hidden { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="leaf-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--accent-2)"/><stop offset="1" style="stop-color:var(--accent)"/></linearGradient>
+      </defs>
+    </svg>
+    <div class="grid-bg" aria-hidden="true"></div>
+    <div class="grain" aria-hidden="true"></div>
+    <header class="topbar">
+      <a href="/" class="brand" aria-label="M-ID home"><img class="brand-emblem" src="/assets/maple-mid-emblem.png?v=1" alt="" aria-hidden="true" width="740" height="593"/><img class="brand-wordmark" src="/assets/maple-mid-wordmark.png?v=1" alt="M-ID — Your Digital ID" width="905" height="316"/></a>
+      <nav id="nav-actions"></nav>
+    </header>
 
-  <div id="products"><p class="muted">Loading…</p></div>
+    <main class="cm-main">
+      <p class="cm-eyebrow">M-ID · Marketplace</p>
+      <h1 class="cm-title">Cell market</h1>
+      <p class="cm-lede">Digital items from M-ID sellers. You pay the seller's own QR, and the file comes to you once payment is confirmed.</p>
 
-  <form id="order" class="card hidden" autocomplete="off">
-    <p id="chosen" class="muted"></p>
-    <label for="name">Your name</label>
-    <input id="name" name="name" required maxlength="80">
+      <div id="products"><p class="cm-empty">Loading…</p></div>
 
-    <label for="email">Email (the file is sent to this address too)</label>
-    <input id="email" name="email" type="email" required maxlength="120">
+      <form id="order" class="cm-panel hidden" autocomplete="off">
+        <p id="chosen" class="cm-chosen"></p>
+        <label class="cm-label" for="name">Your name</label>
+        <input class="cm-input" id="name" name="name" required maxlength="80">
 
-    <button id="submit" type="submit">Get payment QR</button>
-    <p id="formError" class="error hidden"></p>
-  </form>
+        <label class="cm-label" for="email">Email (the file is sent to this address too)</label>
+        <input class="cm-input" id="email" name="email" type="email" required maxlength="120">
 
-  <section id="payment" class="card hidden">
-    <p class="muted">Scan the DuitNow QR below and pay <strong>exactly</strong> this amount. The small unique sen in the amount is how your payment is matched.</p>
-    <img class="qr" id="qrImg" alt="DuitNow QR">
-    <p class="amount" id="amountText"></p>
-    <p class="muted" id="expiry"></p>
-    <p id="status" class="muted">Waiting for payment…</p>
-    <a id="download" class="download button hidden" href="#">Download your file</a>
-  </section>
-</main>
+        <button id="submit" class="cm-btn" type="submit">Get payment QR</button>
+        <p id="formError" class="cm-error hidden"></p>
+      </form>
 
-<script>
+      <section id="payment" class="cm-panel hidden">
+        <p class="cm-note">Scan the DuitNow QR and pay <strong>exactly</strong> this amount. The small unique sen in it is how your payment is matched.</p>
+        <img class="cm-qr" id="qrImg" alt="DuitNow QR">
+        <p class="cm-amount" id="amountText"></p>
+        <p class="cm-note" id="expiry"></p>
+        <p id="status" class="cm-status">Waiting for payment…</p>
+        <a id="download" class="cm-download hidden" href="#">Download your file</a>
+      </section>
+    </main>
+
+    <script>
 const productsEl = document.getElementById('products');
 const orderForm = document.getElementById('order');
 const submitBtn = document.getElementById('submit');
@@ -74,20 +115,24 @@ async function loadMarket() {
     const r = await fetch('/api/market');
     const data = r.ok ? await r.json() : { products: [] };
     const items = data.products || [];
-    if (!items.length) { productsEl.innerHTML = '<p class="muted">Nothing for sale yet.</p>'; return; }
+    if (!items.length) { productsEl.innerHTML = '<p class="cm-empty">Nothing for sale yet.</p>'; return; }
 
     // group by seller, keeping the order the API returned
     const groups = {};
     items.forEach((p) => { (groups[p.sellerSlug] = groups[p.sellerSlug] || { name: p.sellerName, items: [] }).items.push(p); });
 
     productsEl.innerHTML = Object.values(groups).map((g) => `
-      <h2>${esc(g.name)}</h2>
+      <h2 class="cm-seller">${esc(g.name)}</h2>
       ${g.items.map((p) => `
-        <div class="card">
-          <strong>${esc(p.title)}</strong>
-          <p class="muted">${esc(p.description || '')}</p>
-          <p class="price">RM ${Number(p.price).toFixed(2)}</p>
-          <button type="button" data-id="${esc(p.id)}" data-title="${esc(p.title)}" data-seller="${esc(g.name)}">Buy this</button>
+        <div class="cm-panel">
+          <div class="cm-row">
+            <div>
+              <p class="cm-name">${esc(p.title)}</p>
+              <p class="cm-desc">${esc(p.description || '')}</p>
+            </div>
+            <p class="cm-price">RM ${Number(p.price).toFixed(2)}</p>
+          </div>
+          <button class="cm-btn" type="button" data-id="${esc(p.id)}" data-title="${esc(p.title)}" data-seller="${esc(g.name)}">Buy this</button>
         </div>`).join('')}`).join('');
 
     productsEl.querySelectorAll('button[data-id]').forEach((b) => b.addEventListener('click', () => {
@@ -97,7 +142,7 @@ async function loadMarket() {
       orderForm.scrollIntoView({ behavior: 'smooth' });
     }));
   } catch {
-    productsEl.innerHTML = '<p class="error">Could not load the market. Please refresh.</p>';
+    productsEl.innerHTML = '<p class="cm-error">Could not load the market. Please refresh.</p>';
   }
 }
 
@@ -156,6 +201,6 @@ async function poll(orderId) {
 }
 
 loadMarket();
-</script>
-</body>
+    </script>
+  </body>
 </html>
