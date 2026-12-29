@@ -13,6 +13,10 @@
       "destination": "/spotify-callback/index.html"
     },
     {
+      "source": "/sell",
+      "destination": "/sell/index.html"
+    },
+    {
       "source": "/((?!api/|assets/).*)",
       "destination": "/index.html"
     }
