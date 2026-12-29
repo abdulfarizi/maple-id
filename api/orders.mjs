@@ -1,7 +1,9 @@
 // POST /api/orders  { productId, name, email }
 // Creates a pending order for the product's seller. The buyer pays that seller's own QR an exact amount:
 // the product price plus a unique sen (01–99), unique per seller, so the seller's phone can match it.
+// After the order is created, the buyer and the seller each get an email with the order ID.
 import { sb, send, readBody, expireOldOrders, ringgitText } from './_shop-core.mjs';
+import { sendMail, esc } from './_mail.mjs';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -21,7 +23,7 @@ export default async function handler(req, res) {
   if (!EMAIL_RE.test(email)) return send(res, 400, { error: 'Please enter a valid email.' });
   if (!/^[0-9a-f-]{36}$/i.test(productId)) return send(res, 400, { error: 'Unknown product.' });
 
-  const pr = await sb(`/rest/v1/products?id=eq.${productId}&active=eq.true&select=id,title,price_ringgit,seller_id,sellers(approved,display_name,qr_url)`);
+  const pr = await sb(`/rest/v1/products?id=eq.${productId}&active=eq.true&select=id,title,price_ringgit,seller_id,sellers(approved,display_name,qr_url,contact_email)`);
   const rows = pr.ok ? await pr.json() : [];
   const product = rows[0];
   const seller = product?.sellers;
@@ -47,10 +49,31 @@ export default async function handler(req, res) {
     });
     if (ins.ok) {
       const [row] = await ins.json();
+      const amountText = ringgitText(row.amount_cents);
+
+      // Emails never block the order: sendMail returns false if mail isn't set up.
+      await Promise.all([
+        sendMail({
+          to: email,
+          subject: `Order ${row.id} · ${product.title}`,
+          html: `<p>Hi ${esc(name)},</p>
+            <p>Your order for <strong>${esc(product.title)}</strong> from ${esc(seller.display_name)} is placed.</p>
+            <p>Order ID: <strong>${esc(row.id)}</strong><br>Amount to pay: <strong>${esc(amountText)}</strong></p>
+            <p>Pay the exact amount using the QR on the M-ID Marketplace. Your file is emailed to you once the payment is confirmed.</p>`,
+        }),
+        sendMail({
+          to: seller.contact_email,
+          subject: `New order ${row.id}`,
+          html: `<p>New order <strong>${esc(row.id)}</strong></p>
+            <p>Item: ${esc(product.title)}<br>Amount: <strong>${esc(amountText)}</strong><br>Buyer: ${esc(name)} &lt;${esc(email)}&gt;</p>
+            <p>Watch for the matching bank notification to confirm payment.</p>`,
+        }),
+      ]);
+
       return send(res, 201, {
         orderId: row.id,
         amountCents: row.amount_cents,
-        amountText: ringgitText(row.amount_cents),
+        amountText,
         expiresAt: row.expires_at,
         productTitle: product.title,
         sellerName: seller.display_name,

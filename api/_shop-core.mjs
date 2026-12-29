@@ -36,6 +36,18 @@ export function sb(path, init = {}) {
   });
 }
 
+// Short-lived download link for a file in the private bucket. Returns '' if it can't be made.
+export async function signFileUrl(filePath, seconds = 300) {
+  if (!filePath) return '';
+  const r = await fetch(`${SB_URL}/storage/v1/object/sign/digital-goods/${filePath.split('/').map(encodeURIComponent).join('/')}`, {
+    method: 'POST',
+    headers: { apikey: SB_SERVICE_KEY, authorization: `Bearer ${SB_SERVICE_KEY}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ expiresIn: seconds }),
+  });
+  const d = r.ok ? await r.json() : null;
+  return d && d.signedURL ? `${SB_URL}/storage/v1${d.signedURL}` : '';
+}
+
 // Mark pending orders past their deadline as expired, so their amounts can be reused.
 export async function expireOldOrders() {
   await sb(`/rest/v1/orders?status=eq.pending&expires_at=lt.${encodeURIComponent(new Date().toISOString())}`, {
