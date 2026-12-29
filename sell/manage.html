@@ -8,7 +8,7 @@
     <script src="/assets/maple-mode.js?v=8"></script>
     <link rel="stylesheet" href="/assets/maple-mode.css?v=4" />
     <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=2" />
-    <title>Marketplace items · M-ID</title>
+    <title>My shop · M-ID</title>
     <meta name="robots" content="noindex" />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/assets/maple.css?v=3" />
@@ -38,7 +38,7 @@
       .mg-msg { margin: 10px 0 0; font-size: 13px; }
       .mg-msg.bad { color: #f87171; }
       .mg-msg.good { color: #4ade80; }
-      .mg-empty { text-align: center; padding: 30px 10px; font-size: 14px; opacity: .65; }
+      .mg-empty { text-align: center; padding: 24px 10px; font-size: 14px; opacity: .65; }
       .mg-card-item { display: flex; flex-direction: column; gap: 6px; padding: 12px 0; border-top: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); }
       .mg-card-item:first-of-type { border-top: 0; }
       .mg-card-item strong { font-size: 15px; }
@@ -55,17 +55,42 @@
     </header>
 
     <main class="mg-main">
-      <h1 class="mg-title">Marketplace items</h1>
-      <p class="mg-lede">Add and edit the items shown on the M-ID Marketplace. Upload the file here, and buyers receive it after payment.</p>
+      <h1 class="mg-title">My shop</h1>
+      <p class="mg-lede">Sell your own digital items on the M-ID Marketplace. Buyers reach you on WhatsApp, and you accept each payment here so the file is sent.</p>
 
       <div id="gate" class="mg-panel hidden">
         <p class="mg-msg bad">Please log in on the M-ID home page, then come back to this page.</p>
       </div>
 
+      <section id="openShop" class="mg-panel hidden">
+        <h2>Open your shop</h2>
+        <form id="openForm" autocomplete="off">
+          <label class="mg-label" for="shopName">Shop name</label>
+          <input class="mg-input" id="shopName" required maxlength="40">
+          <label class="mg-label" for="waNumber">WhatsApp number (with country code, for example 60123456789)</label>
+          <input class="mg-input" id="waNumber" inputmode="tel" required maxlength="20">
+          <label class="mg-label" for="shopEmail">Email (order alerts go here)</label>
+          <input class="mg-input" id="shopEmail" type="email" required maxlength="120">
+          <button class="mg-btn" id="openBtn" type="submit">Open my shop</button>
+          <p class="mg-msg" id="openMsg"></p>
+        </form>
+      </section>
+
       <section id="workspace" class="hidden">
         <div class="mg-panel">
+          <h2>Shop details</h2>
+          <div id="shopBox"></div>
+        </div>
+
+        <div class="mg-panel">
+          <h2>Orders</h2>
+          <p class="mg-meta">Once a buyer has paid you on WhatsApp, press Accept. The file is emailed to them straight away.</p>
+          <div id="orders"><p class="mg-empty">Loading orders…</p></div>
+        </div>
+
+        <div class="mg-panel">
           <h2>Publish from your card</h2>
-          <p class="mg-meta">Items on your card that aren't on the marketplace yet. Upload each item's file, then publish it. Only publish items you own the rights to sell.</p>
+          <p class="mg-meta">Items on your card that aren't on the marketplace yet. Sold-out items are left out. Only publish items you own the rights to sell.</p>
           <div id="cardItems"><p class="mg-empty">Loading your card…</p></div>
         </div>
 
@@ -86,6 +111,7 @@
                 <input class="mg-input" id="f" type="file" required>
               </div>
             </div>
+            <label class="mg-check"><input type="checkbox" id="rights" required> I own the rights to sell this item</label>
             <button class="mg-btn" id="addBtn" type="submit">Upload and add</button>
             <p class="mg-msg" id="addMsg"></p>
           </form>
@@ -98,8 +124,11 @@
     <script>
 const SB_URL = 'https://qebbuxixnqsqjuprfpyv.supabase.co';
 const SB_KEY = 'sb_publishable_Qv4cn8rMnLdciXrOR6EjVg_AmG8vMIV';
+const $ = (id) => document.getElementById(id);
 let token = null;
-let published = new Set();
+let me = null;
+let seller = null;
+let items = [];
 
 function readToken() {
   try {
@@ -111,6 +140,9 @@ function readToken() {
 }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
 function msg(el, text, bad) { el.textContent = text; el.className = 'mg-msg ' + (bad ? 'bad' : 'good'); }
+function safeName(name) {
+  return String(name).normalize('NFKD').replace(/[^A-Za-z0-9._ -]/g, '').replace(/\s+/g, '-').slice(0, 120) || 'file';
+}
 
 async function api(path, opts = {}) {
   const r = await fetch(path, {
@@ -118,61 +150,87 @@ async function api(path, opts = {}) {
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token, ...(opts.headers || {}) },
   });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || 'Something went wrong.');
+  if (!r.ok) {
+    const err = new Error(data.error || 'Something went wrong.');
+    err.code = data.code;
+    throw err;
+  }
   return data;
 }
 
-function safeName(name) {
-  return String(name).normalize('NFKD').replace(/[^A-Za-z0-9._ -]/g, '').replace(/\s+/g, '-').slice(0, 120) || 'file';
-}
-
-// 1. upload a file to the private bucket with the seller's login, 2. return its path
-async function uploadFile(file) {
-  const path = Date.now().toString(36) + '-' + safeName(file.name);
-  const up = await fetch(`${SB_URL}/storage/v1/object/digital-goods/${encodeURIComponent(path)}`, {
+// The file goes into this seller's own folder, which the storage policy and the API both check.
+async function uploadDigitalFile(file) {
+  const key = `${me.id}/${Date.now().toString(36)}-${safeName(file.name)}`;
+  const enc = key.split('/').map(encodeURIComponent).join('/');
+  const r = await fetch(`${SB_URL}/storage/v1/object/digital-goods/${enc}`, {
     method: 'POST',
     headers: { apikey: SB_KEY, authorization: 'Bearer ' + token, 'content-type': file.type || 'application/octet-stream' },
     body: file,
   });
-  if (!up.ok) throw new Error('Upload failed. Check that you are the seller and try again.');
-  return path;
+  if (!r.ok) throw new Error('Upload failed. Check that your shop is open, then try again.');
+  return key;
 }
 
-async function loadCard() {
-  const box = document.getElementById('cardItems');
+function gate() { $('gate').classList.remove('hidden'); }
+
+function renderShop() {
+  const note = seller.auto
+    ? 'Payments for your shop are matched automatically from your phone app.'
+    : 'You accept each order yourself. Buyers pay you on WhatsApp, then you press Accept in Orders.';
+  $('shopBox').innerHTML = `
+    <p class="mg-meta">${esc(note)}</p>
+    <p style="margin:0 0 4px;font-weight:600">${esc(seller.display_name)}</p>
+    <form id="contactForm" autocomplete="off">
+      <label class="mg-label" for="cEmail">Email (order alerts)</label>
+      <input class="mg-input" id="cEmail" type="email" required maxlength="120" value="${esc(seller.contact_email || '')}">
+      <label class="mg-label" for="cPhone">WhatsApp number (with country code)</label>
+      <input class="mg-input" id="cPhone" inputmode="tel" required maxlength="20" value="${esc(seller.contact_phone || '')}">
+      <button class="mg-btn" type="submit">Save contacts</button>
+      <p class="mg-msg" id="cMsg"></p>
+    </form>`;
+  $('contactForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const out = $('cMsg');
+    try {
+      const d = await api('/api/manage?action=contact', {
+        method: 'POST',
+        body: JSON.stringify({ contact_email: $('cEmail').value, contact_phone: $('cPhone').value }),
+      });
+      seller = { ...seller, ...d.seller };
+      msg(out, 'Saved.', false);
+    } catch (err) {
+      msg(out, err.message, true);
+    }
+  });
+}
+
+async function loadOrders() {
+  const box = $('orders');
   try {
-    const r = await fetch('/api/me', { headers: { authorization: 'Bearer ' + token } });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data.error || 'Could not load your card.');
-    const items = (data.profile && data.profile.products) || [];
-    const todo = items.filter((p) => p && p.name && !published.has(p.name));
-    if (!items.length) { box.innerHTML = '<p class="mg-empty">No items on your card yet.</p>'; return; }
-    if (!todo.length) { box.innerHTML = '<p class="mg-empty">Every card item is on the marketplace, or was published just now.</p>'; return; }
-    box.innerHTML = todo.map((p, i) => `
-      <div class="mg-card-item" data-i="${i}">
-        <strong>${esc(p.name)}</strong>
-        <small>RM ${esc(p.price)} · ${esc(p.desc || 'No description')}</small>
-        <input class="mg-input" type="file" data-file>
-        <button class="mg-btn" type="button" data-publish>Upload and publish</button>
+    const d = await api('/api/manage?orders=1');
+    const rows = d.orders || [];
+    if (!rows.length) { box.innerHTML = '<p class="mg-empty">No orders yet.</p>'; return; }
+    box.innerHTML = rows.map((o) => {
+      const amount = (Number(o.amount_cents) / 100).toFixed(2);
+      const paid = o.status === 'paid';
+      return `
+      <div class="mg-card-item" data-order="${esc(o.id)}">
+        <strong>${esc(o.products ? o.products.title : 'Item')} · RM ${amount}</strong>
+        <small>${esc(o.buyer_name)} · ${esc(o.buyer_email)}</small>
+        <small>Order ${esc(o.id)}</small>
+        <small>${paid ? 'Paid' : 'Waiting for payment'}</small>
+        ${!paid && seller.auto ? '<small>Confirmed automatically from your phone app.</small>' : ''}
+        ${!paid && !seller.auto ? `<button class="mg-btn" type="button" data-accept="${esc(o.id)}">Accept payment</button>` : ''}
         <p class="mg-msg" data-msg></p>
-      </div>`).join('');
-    box.querySelectorAll('[data-publish]').forEach((btn) => btn.addEventListener('click', async () => {
-      const row = btn.closest('[data-i]');
-      const item = todo[Number(row.dataset.i)];
-      const out = row.querySelector('[data-msg]');
-      const file = row.querySelector('[data-file]').files[0];
-      if (!file) { msg(out, 'Choose the file for this item first.', true); return; }
+      </div>`;
+    }).join('');
+    box.querySelectorAll('[data-accept]').forEach((btn) => btn.addEventListener('click', async () => {
+      const out = btn.parentElement.querySelector('[data-msg]');
       btn.disabled = true;
       try {
-        const path = await uploadFile(file);
-        await api('/api/manage', {
-          method: 'POST',
-          body: JSON.stringify({ title: item.name, description: item.desc || '', price_ringgit: item.price, file_path: path }),
-        });
-        published.add(item.name);
-        msg(out, 'Published.', false);
-        setTimeout(loadCard, 600);
-        load();
+        await api(`/api/manage?order=${encodeURIComponent(btn.dataset.accept)}`, { method: 'PATCH', body: JSON.stringify({ action: 'accept' }) });
+        msg(out, 'Accepted. The file has been emailed to the buyer.', false);
+        setTimeout(loadOrders, 600);
       } catch (err) {
         msg(out, err.message, true);
         btn.disabled = false;
@@ -183,73 +241,139 @@ async function loadCard() {
   }
 }
 
-async function load() {
-  const list = document.getElementById('list');
+// Card items live as JSON inside the profile's name field (see /studio).
+function cardProducts(row) {
   try {
-    const data = await api('/api/manage');
-    const items = data.products || [];
-    if (!items.length) { list.innerHTML = '<p class="mg-empty">No items yet. Add your first one above.</p>'; return; }
-    list.innerHTML = items.map((p) => `
-      <div class="mg-panel" data-id="${esc(p.id)}">
-        <p class="mg-meta">File: ${esc(p.file_path)}</p>
-        <label class="mg-label">Title</label>
-        <input class="mg-input" data-k="title" value="${esc(p.title)}" maxlength="80">
-        <label class="mg-label">Description</label>
-        <textarea class="mg-area" data-k="description" maxlength="400">${esc(p.description || '')}</textarea>
-        <div class="mg-row">
-          <div>
-            <label class="mg-label">Price (RM)</label>
-            <input class="mg-input" data-k="price_ringgit" type="number" min="1" step="1" value="${esc(p.price_ringgit)}">
-          </div>
-          <div></div>
-        </div>
-        <label class="mg-check"><input type="checkbox" data-k="active" ${p.active ? 'checked' : ''}> Show on the marketplace</label>
-        <button class="mg-btn" type="button" data-save>Save</button>
-        <p class="mg-msg"></p>
+    const o = JSON.parse(row.name || 'null');
+    return o && Array.isArray(o.products) ? o.products : [];
+  } catch { return []; }
+}
+
+async function loadCard() {
+  const box = $('cardItems');
+  box.innerHTML = '<p class="mg-empty">Loading your card…</p>';
+  try {
+    const r = await fetch('/api/me', { headers: { authorization: 'Bearer ' + token } });
+    const row = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(row.error || 'Could not load your card.');
+    const have = new Set(items.map((p) => String(p.title).trim().toLowerCase()));
+    const todo = cardProducts(row).filter((p) => p && p.name && !p.soldOut && !have.has(String(p.name).trim().toLowerCase()));
+    if (!todo.length) { box.innerHTML = '<p class="mg-empty">Nothing new on your card to publish.</p>'; return; }
+
+    box.innerHTML = todo.map((p, i) => `
+      <div class="mg-card-item" data-i="${i}">
+        <strong>${esc(p.name)}</strong>
+        <small>RM ${esc(p.price)} · ${esc(p.desc || 'No description')}</small>
+        <input class="mg-input" type="file" data-file>
+        <label class="mg-check"><input type="checkbox" data-rights> I own the rights to sell this item</label>
+        <button class="mg-btn" type="button" data-publish>Upload and publish</button>
+        <p class="mg-msg" data-msg></p>
       </div>`).join('');
-    list.querySelectorAll('[data-save]').forEach((btn) => btn.addEventListener('click', async () => {
-      const card = btn.closest('[data-id]');
-      const body = {};
-      card.querySelectorAll('[data-k]').forEach((el) => {
-        body[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value;
-      });
-      const out = card.querySelector('.mg-msg');
+
+    box.querySelectorAll('[data-publish]').forEach((btn) => btn.addEventListener('click', async () => {
+      const row = btn.closest('[data-i]');
+      const item = todo[Number(row.dataset.i)];
+      const out = row.querySelector('[data-msg]');
+      const file = row.querySelector('[data-file]').files[0];
+      if (!row.querySelector('[data-rights]').checked) { msg(out, 'Tick the box to confirm you own the rights to sell this.', true); return; }
+      if (!file) { msg(out, 'Choose the file for this item first.', true); return; }
       btn.disabled = true;
       try {
-        await api('/api/manage?id=' + encodeURIComponent(card.dataset.id), { method: 'PATCH', body: JSON.stringify(body) });
-        msg(out, 'Saved.', false);
+        const key = await uploadDigitalFile(file);
+        await api('/api/manage', {
+          method: 'POST',
+          body: JSON.stringify({ title: item.name, description: item.desc || '', price_ringgit: item.price, file_path: key }),
+        });
+        msg(out, 'Published.', false);
+        setTimeout(refresh, 600);
       } catch (err) {
         msg(out, err.message, true);
-      } finally {
         btn.disabled = false;
       }
     }));
   } catch (err) {
-    list.innerHTML = `<p class="mg-msg bad">${esc(err.message)}</p>`;
+    box.innerHTML = `<p class="mg-msg bad">${esc(err.message)}</p>`;
   }
 }
 
-document.getElementById('addForm').addEventListener('submit', async (e) => {
+function renderItems() {
+  const list = $('list');
+  if (!items.length) { list.innerHTML = '<p class="mg-empty">No items yet. Add your first one above.</p>'; return; }
+  list.innerHTML = items.map((p) => `
+    <div class="mg-panel" data-id="${esc(p.id)}">
+      <p class="mg-meta">File: ${esc(p.file_path)}</p>
+      <label class="mg-label">Title</label>
+      <input class="mg-input" data-k="title" value="${esc(p.title)}" maxlength="80">
+      <label class="mg-label">Description</label>
+      <textarea class="mg-area" data-k="description" maxlength="400">${esc(p.description || '')}</textarea>
+      <div class="mg-row">
+        <div>
+          <label class="mg-label">Price (RM)</label>
+          <input class="mg-input" data-k="price_ringgit" type="number" min="1" step="1" value="${esc(p.price_ringgit)}">
+        </div>
+        <div></div>
+      </div>
+      <label class="mg-check"><input type="checkbox" data-k="active" ${p.active ? 'checked' : ''}> Show on the marketplace</label>
+      <button class="mg-btn" type="button" data-save>Save</button>
+      <p class="mg-msg"></p>
+    </div>`).join('');
+
+  list.querySelectorAll('[data-save]').forEach((btn) => btn.addEventListener('click', async () => {
+    const card = btn.closest('[data-id]');
+    const body = {};
+    card.querySelectorAll('[data-k]').forEach((el) => {
+      body[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value;
+    });
+    const out = card.querySelector('.mg-msg');
+    btn.disabled = true;
+    try {
+      await api('/api/manage?id=' + encodeURIComponent(card.dataset.id), { method: 'PATCH', body: JSON.stringify(body) });
+      msg(out, 'Saved.', false);
+    } catch (err) {
+      msg(out, err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  }));
+}
+
+async function refresh() {
+  try {
+    const d = await api('/api/manage');
+    seller = d.seller;
+    items = d.products || [];
+  } catch (err) {
+    if (err.code === 'no_seller') {
+      $('openShop').classList.remove('hidden');
+      return;
+    }
+    $('workspace').classList.remove('hidden');
+    $('list').innerHTML = `<p class="mg-msg bad">${esc(err.message)}</p>`;
+    return;
+  }
+  $('openShop').classList.add('hidden');
+  $('workspace').classList.remove('hidden');
+  renderShop();
+  renderItems();
+  loadOrders();
+  loadCard();
+}
+
+$('openForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const out = document.getElementById('addMsg');
-  const btn = document.getElementById('addBtn');
-  const file = document.getElementById('f').files[0];
-  if (!file) { msg(out, 'Choose a file first.', true); return; }
+  const out = $('openMsg');
+  const btn = $('openBtn');
   btn.disabled = true;
   try {
-    const path = await uploadFile(file);
-    await api('/api/manage', {
+    await api('/api/manage?action=register', {
       method: 'POST',
       body: JSON.stringify({
-        title: document.getElementById('t').value,
-        description: document.getElementById('d').value,
-        price_ringgit: document.getElementById('p').value,
-        file_path: path,
+        display_name: $('shopName').value,
+        contact_email: $('shopEmail').value,
+        contact_phone: $('waNumber').value,
       }),
     });
-    msg(out, 'Added. It is now on the marketplace.', false);
-    e.target.reset();
-    load();
+    await refresh();
   } catch (err) {
     msg(out, err.message, true);
   } finally {
@@ -257,14 +381,44 @@ document.getElementById('addForm').addEventListener('submit', async (e) => {
   }
 });
 
-token = readToken();
-if (!token) {
-  document.getElementById('gate').classList.remove('hidden');
-} else {
-  document.getElementById('workspace').classList.remove('hidden');
-  load();
-  loadCard();
+$('addForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const out = $('addMsg');
+  const btn = $('addBtn');
+  const file = $('f').files[0];
+  if (!file) { msg(out, 'Choose a file first.', true); return; }
+  btn.disabled = true;
+  try {
+    const key = await uploadDigitalFile(file);
+    await api('/api/manage', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: $('t').value,
+        description: $('d').value,
+        price_ringgit: $('p').value,
+        file_path: key,
+      }),
+    });
+    msg(out, 'Added. It is now on the marketplace.', false);
+    e.target.reset();
+    refresh();
+  } catch (err) {
+    msg(out, err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+async function start() {
+  token = readToken();
+  if (!token) { gate(); return; }
+  try {
+    me = await (await fetch(SB_URL + '/auth/v1/user', { headers: { apikey: SB_KEY, authorization: 'Bearer ' + token } })).json();
+  } catch { me = null; }
+  if (!me || !me.id) { gate(); return; }
+  refresh();
 }
+start();
     </script>
   </body>
 </html>
