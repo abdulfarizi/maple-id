@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>M-ID · Digital goods</title>
+<style>
+  :root { color-scheme: light dark; --fg:#111; --bg:#fff; --muted:#666; --line:#ddd; --accent:#1d6fe0; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#f2f2f2; --bg:#111; --muted:#9a9a9a; --line:#333; --accent:#5b9dff; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 16px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width: 640px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.5rem; margin: 0 0 16px; }
+  .card { border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .price { font-weight:600; }
+  .muted { color:var(--muted); font-size:.9rem; }
+  label { display:block; margin:12px 0 4px; font-weight:600; }
+  input, select { width:100%; padding:10px; font:inherit; border:1px solid var(--line); border-radius:8px; background:transparent; color:var(--fg); }
+  button { margin-top:16px; padding:12px 16px; font:inherit; font-weight:600; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; width:100%; }
+  button:disabled { opacity:.5; cursor:default; }
+  .qr { display:block; max-width:280px; width:100%; margin:12px auto; border-radius:8px; }
+  .amount { font-size:1.4rem; font-weight:700; text-align:center; }
+  .error { color:#c0392b; margin-top:12px; }
+  .hidden { display:none; }
+  a.download { display:block; text-align:center; text-decoration:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Digital goods</h1>
+
+  <div id="products"><p class="muted">Loading…</p></div>
+
+  <form id="order" class="card hidden" autocomplete="off">
+    <label for="name">Your name</label>
+    <input id="name" name="name" required maxlength="80">
+
+    <label for="email">Email (the file is sent to this address too)</label>
+    <input id="email" name="email" type="email" required maxlength="120">
+
+    <button id="submit" type="submit">Get payment QR</button>
+    <p id="formError" class="error hidden"></p>
+  </form>
+
+  <section id="payment" class="card hidden">
+    <p class="muted">Scan the DuitNow QR below and pay <strong>exactly</strong> this amount. The amount includes a small unique sen so your payment can be matched automatically.</p>
+    <img class="qr" src="/assets/duitnow-qr.png" alt="DuitNow QR">
+    <p class="amount" id="amountText"></p>
+    <p class="muted" id="expiry"></p>
+    <p id="status" class="muted">Waiting for payment…</p>
+    <a id="download" class="download button hidden" href="#">Download your file</a>
+  </section>
+</main>
+
+<script>
+const SB_URL = 'https://qebbuxixnqsqjuprfpyv.supabase.co';
+const SB_KEY = 'sb_publishable_Qv4cn8rMnLdciXrOR6EjVg_AmG8vMIV';
+
+const productsEl = document.getElementById('products');
+const orderForm = document.getElementById('order');
+const submitBtn = document.getElementById('submit');
+const formError = document.getElementById('formError');
+const paymentEl = document.getElementById('payment');
+const statusEl = document.getElementById('status');
+const downloadEl = document.getElementById('download');
+let selectedProduct = null;
+let pollTimer = null;
+
+function showError(el, msg) { el.textContent = msg; el.classList.remove('hidden'); }
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
+
+async function loadProducts() {
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/products?active=eq.true&select=id,title,description,price_ringgit&order=created_at.desc`, {
+      headers: { apikey: SB_KEY, authorization: `Bearer ${SB_KEY}` },
+    });
+    const items = r.ok ? await r.json() : [];
+    if (!items.length) { productsEl.innerHTML = '<p class="muted">Nothing for sale yet.</p>'; return; }
+    productsEl.innerHTML = items.map((p) => `
+      <div class="card">
+        <strong>${esc(p.title)}</strong>
+        <p class="muted">${esc(p.description)}</p>
+        <p class="price">RM ${Number(p.price_ringgit).toFixed(2)}</p>
+        <button type="button" data-id="${esc(p.id)}" data-title="${esc(p.title)}">Buy this</button>
+      </div>`).join('');
+    productsEl.querySelectorAll('button[data-id]').forEach((b) => b.addEventListener('click', () => {
+      selectedProduct = { id: b.dataset.id, title: b.dataset.title };
+      orderForm.classList.remove('hidden');
+      orderForm.scrollIntoView({ behavior: 'smooth' });
+    }));
+  } catch {
+    productsEl.innerHTML = '<p class="error">Could not load products. Please refresh.</p>';
+  }
+}
+
+orderForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  formError.classList.add('hidden');
+  if (!selectedProduct) return;
+  submitBtn.disabled = true;
+  try {
+    const r = await fetch('/api/orders', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        productId: selectedProduct.id,
+        name: document.getElementById('name').value,
+        email: document.getElementById('email').value,
+      }),
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || 'Could not create the order.');
+    showPayment(data);
+  } catch (err) {
+    showError(formError, err.message);
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
+
+function showPayment(order) {
+  document.getElementById('amountText').textContent = order.amountText;
+  document.getElementById('expiry').textContent = `Pay within 30 minutes. Order ${order.orderId.slice(0, 8)}.`;
+  statusEl.textContent = 'Waiting for payment…';
+  downloadEl.classList.add('hidden');
+  paymentEl.classList.remove('hidden');
+  paymentEl.scrollIntoView({ behavior: 'smooth' });
+  clearInterval(pollTimer);
+  pollTimer = setInterval(() => poll(order.orderId), 5000);
+  poll(order.orderId);
+}
+
+async function poll(orderId) {
+  try {
+    const r = await fetch(`/api/order?id=${encodeURIComponent(orderId)}`);
+    const data = await r.json();
+    if (data.status === 'paid' && data.downloadUrl) {
+      clearInterval(pollTimer);
+      statusEl.textContent = 'Payment received. Thank you!';
+      downloadEl.href = data.downloadUrl;
+      downloadEl.classList.remove('hidden');
+    } else if (data.status === 'expired') {
+      clearInterval(pollTimer);
+      statusEl.textContent = 'This order expired. Please start a new one.';
+    }
+  } catch { /* try again on the next tick */ }
+}
+
+loadProducts();
+</script>
+</body>
+</html>
