@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en" data-theme="grape">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#0f0d0e" />
+    <meta name="color-scheme" content="dark light" />
+    <script src="/assets/maple-mode.js?v=8"></script>
+    <link rel="stylesheet" href="/assets/maple-mode.css?v=4" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=2" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-icon.png?v=2" />
+    <title>M-ID Marketplace · Item</title>
+    <meta name="description" content="A digital item sold on the M-ID Marketplace." />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&family=Unbounded:wght@600;700&family=Manrope:wght@400;500;600;650;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/assets/maple.css?v=3" />
+    <link rel="stylesheet" href="/assets/themes.css?v=4" />
+    <link rel="stylesheet" href="/assets/maple-theme.css?v=4" />
+    <link rel="stylesheet" href="/assets/glass.css?v=4" />
+    <link rel="stylesheet" href="/assets/card-ui.css?v=2" />
+    <link rel="stylesheet" href="/assets/maple-ui.css?v=5" />
+    <link rel="stylesheet" href="/assets/maple-shell.css?v=2" />
+    <link rel="stylesheet" href="/assets/maple-m.css?v=4" />
+    <link rel="stylesheet" href="/assets/maple-header.css?v=14" />
+    <link rel="stylesheet" href="/assets/maple-polish.css?v=7" />
+    <style>
+      /* Item page: same theme variables as the Marketplace listing. */
+      .cm-main { position: relative; z-index: 1; max-width: 720px; margin: 0 auto; padding: 96px 18px 72px; color: var(--text); font-family: inherit; }
+      .cm-back { display: inline-block; margin: 0 0 18px; font-size: 13px; color: inherit; opacity: .7; text-decoration: none; }
+      .cm-eyebrow { margin: 0 0 6px; font: 500 11px/1 var(--mono, ui-monospace, monospace); letter-spacing: .14em; text-transform: uppercase; opacity: .6; }
+      .cm-title { margin: 0 0 6px; font-size: clamp(26px, 5vw, 34px); font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
+      .cm-seller-line { margin: 0 0 22px; font-size: 13px; opacity: .7; }
+      .cm-panel { position: relative; box-sizing: border-box; padding: 18px; margin-bottom: 12px; border-radius: 20px; background: var(--card, var(--panel-solid)); border: 1px solid color-mix(in srgb, var(--ink) 11%, transparent); box-shadow: 0 14px 40px -28px rgba(0,0,0,.55); }
+      .cm-desc { margin: 0 0 14px; font-size: 15px; line-height: 1.6; opacity: .8; }
+      .cm-price { margin: 0; font-size: 24px; font-weight: 700; color: var(--accent, #ff8a3d); }
+      .cm-btn { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; margin-top: 14px; width: 100%; border-radius: 14px; background: var(--accent, #ff6a3d); color: var(--on-accent, #fff); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+      .cm-btn:disabled { opacity: .5; cursor: default; }
+      .cm-btn:focus-visible, .cm-input:focus-visible { outline: 2px solid var(--accent, #ff8a3d); outline-offset: 2px; }
+      .cm-label { display: block; margin: 14px 0 6px; font-size: 13px; font-weight: 600; }
+      .cm-input { box-sizing: border-box; width: 100%; padding: 12px 14px; font: inherit; font-size: 15px; color: var(--text); background: color-mix(in srgb, var(--ink) 5%, transparent); border: 1px solid color-mix(in srgb, var(--ink) 14%, transparent); border-radius: 12px; }
+      .cm-error { margin: 12px 0 0; font-size: 13px; color: #f87171; }
+      .cm-qr { display: block; width: min(72vw, 260px); margin: 6px auto 14px; border-radius: 18px; background: #fff; padding: 10px; box-sizing: content-box; }
+      .cm-amount { margin: 0 0 6px; text-align: center; font-size: 30px; font-weight: 700; letter-spacing: -.01em; color: var(--accent, #ff8a3d); }
+      .cm-note { margin: 0 0 6px; text-align: center; font-size: 13px; line-height: 1.5; opacity: .7; }
+      .cm-status { margin: 10px 0 0; text-align: center; font-size: 13px; font-weight: 500; }
+      .cm-download { display: flex; align-items: center; justify-content: center; text-decoration: none; margin-top: 14px; min-height: 48px; border-radius: 14px; background: var(--accent, #ff6a3d); color: var(--on-accent, #fff); font-weight: 600; }
+      .cm-empty { text-align: center; padding: 40px 10px; font-size: 14px; opacity: .65; }
+      .hidden { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <svg class="sprite" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="leaf-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--accent-2)"/><stop offset="1" style="stop-color:var(--accent)"/></linearGradient>
+      </defs>
+    </svg>
+    <div class="grid-bg" aria-hidden="true"></div>
+    <div class="grain" aria-hidden="true"></div>
+    <header class="topbar">
+      <a href="/" class="brand" aria-label="M-ID home"><img class="brand-emblem" src="/assets/maple-mid-emblem.png?v=1" alt="" aria-hidden="true" width="740" height="593"/><img class="brand-wordmark" src="/assets/maple-mid-wordmark.png?v=1" alt="M-ID — Your Digital ID" width="905" height="316"/></a>
+      <nav id="nav-actions"></nav>
+    </header>
+
+    <main class="cm-main">
+      <a class="cm-back" href="/sell">← Back to the marketplace</a>
+      <div id="item"><p class="cm-empty">Loading…</p></div>
+
+      <form id="order" class="cm-panel hidden" autocomplete="off">
+        <label class="cm-label" for="name">Your name</label>
+        <input class="cm-input" id="name" name="name" required maxlength="80">
+
+        <label class="cm-label" for="email">Email (the file is sent to this address too)</label>
+        <input class="cm-input" id="email" name="email" type="email" required maxlength="120">
+
+        <button id="submit" class="cm-btn" type="submit">Get payment QR</button>
+        <p id="formError" class="cm-error hidden"></p>
+      </form>
+
+      <section id="payment" class="cm-panel hidden">
+        <p class="cm-note">Scan the DuitNow QR and pay <strong>exactly</strong> this amount. The small unique sen in it is how your payment is matched.</p>
+        <img class="cm-qr" id="qrImg" alt="DuitNow QR">
+        <p class="cm-amount" id="amountText"></p>
+        <p class="cm-note" id="expiry"></p>
+        <p id="status" class="cm-status">Waiting for payment…</p>
+        <a id="download" class="cm-download hidden" href="#">Download your file</a>
+      </section>
+    </main>
+
+    <script>
+const itemEl = document.getElementById('item');
+const orderForm = document.getElementById('order');
+const submitBtn = document.getElementById('submit');
+const formError = document.getElementById('formError');
+const paymentEl = document.getElementById('payment');
+const statusEl = document.getElementById('status');
+const downloadEl = document.getElementById('download');
+let pollTimer = null;
+const productId = decodeURIComponent(location.pathname.split('/').pop() || '');
+
+function showError(el, msg) { el.textContent = msg; el.classList.remove('hidden'); }
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
+
+async function loadItem() {
+  if (!/^[0-9a-f-]{36}$/i.test(productId)) { itemEl.innerHTML = '<p class="cm-empty">Item not found.</p>'; return; }
+  try {
+    const r = await fetch(`/api/market?id=${encodeURIComponent(productId)}`);
+    if (!r.ok) { itemEl.innerHTML = '<p class="cm-empty">This item is not available.</p>'; return; }
+    const data = await r.json();
+    const p = (data.products || [])[0];
+    if (!p) { itemEl.innerHTML = '<p class="cm-empty">This item is not available.</p>'; return; }
+
+    document.title = `${p.title} · M-ID Marketplace`;
+    itemEl.innerHTML = `
+      <p class="cm-eyebrow">${esc(p.sellerName)}</p>
+      <h1 class="cm-title">${esc(p.title)}</h1>
+      <p class="cm-seller-line">Sold by ${esc(p.sellerName)}</p>
+      <div class="cm-panel">
+        <p class="cm-desc">${esc(p.description || '')}</p>
+        <p class="cm-price">RM ${Number(p.price).toFixed(2)}</p>
+        <button id="buy" class="cm-btn" type="button">Buy this</button>
+      </div>`;
+    document.getElementById('buy').addEventListener('click', () => {
+      orderForm.classList.remove('hidden');
+      orderForm.scrollIntoView({ behavior: 'smooth' });
+    });
+  } catch {
+    itemEl.innerHTML = '<p class="cm-error">Could not load this item. Please refresh.</p>';
+  }
+}
+
+orderForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  formError.classList.add('hidden');
+  submitBtn.disabled = true;
+  try {
+    const r = await fetch('/api/orders', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        productId,
+        name: document.getElementById('name').value,
+        email: document.getElementById('email').value,
+      }),
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || 'Could not create the order.');
+    showPayment(data);
+  } catch (err) {
+    showError(formError, err.message);
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
+
+function showPayment(order) {
+  document.getElementById('qrImg').src = order.qrUrl;
+  document.getElementById('amountText').textContent = order.amountText;
+  document.getElementById('expiry').textContent = `Paying ${order.sellerName}. Pay within 30 minutes. Order ${order.orderId.slice(0, 8)}.`;
+  statusEl.textContent = 'Waiting for payment…';
+  downloadEl.classList.add('hidden');
+  paymentEl.classList.remove('hidden');
+  paymentEl.scrollIntoView({ behavior: 'smooth' });
+  clearInterval(pollTimer);
+  pollTimer = setInterval(() => poll(order.orderId), 5000);
+  poll(order.orderId);
+}
+
+async function poll(orderId) {
+  try {
+    const r = await fetch(`/api/order?id=${encodeURIComponent(orderId)}`);
+    const data = await r.json();
+    if (data.status === 'paid' && data.downloadUrl) {
+      clearInterval(pollTimer);
+      statusEl.textContent = 'Payment received. Thank you!';
+      downloadEl.href = data.downloadUrl;
+      downloadEl.classList.remove('hidden');
+    } else if (data.status === 'expired') {
+      clearInterval(pollTimer);
+      statusEl.textContent = 'This order expired. Please start a new one.';
+    }
+  } catch { /* try again on the next tick */ }
+}
+
+loadItem();
+    </script>
+  </body>
+</html>
