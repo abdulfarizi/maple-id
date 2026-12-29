@@ -1,11 +1,15 @@
 // POST /api/orders  { productId, name, email }
-// Creates a pending order for the product's seller. The buyer pays that seller's own QR an exact amount:
-// the product price plus a unique sen (01–99), unique per seller, so the seller's phone can match it.
-// After the order is created, the buyer and the seller each get an email with the order ID.
+// Creates a pending order for the product's seller.
+// Two kinds of shop:
+//   - The owner's shop (has a webhook secret): shows the seller's DuitNow QR. Payment is matched automatically.
+//   - Every other shop (manual): shows the seller's WhatsApp number. The buyer pays by agreement with the seller,
+//     and the seller accepts the order in their shop manager. The file is then emailed to the buyer.
+// Each order gets a unique sen (01–99) per seller so the amount can be told apart from other pending orders.
 import { sb, send, readBody, expireOldOrders, ringgitText } from './_shop-core.mjs';
 import { sendMail, esc } from './_mail.mjs';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MANUAL_HOURS = 7 * 24; // manual orders stay open for a week while the buyer arranges payment
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -23,11 +27,14 @@ export default async function handler(req, res) {
   if (!EMAIL_RE.test(email)) return send(res, 400, { error: 'Please enter a valid email.' });
   if (!/^[0-9a-f-]{36}$/i.test(productId)) return send(res, 400, { error: 'Unknown product.' });
 
-  const pr = await sb(`/rest/v1/products?id=eq.${productId}&active=eq.true&select=id,title,price_ringgit,seller_id,sellers(approved,display_name,qr_url,contact_email)`);
+  const pr = await sb(`/rest/v1/products?id=eq.${productId}&active=eq.true&select=id,title,price_ringgit,seller_id,sellers(approved,display_name,qr_url,contact_email,contact_phone,webhook_secret_hash)`);
   const rows = pr.ok ? await pr.json() : [];
   const product = rows[0];
   const seller = product?.sellers;
   if (!product || !seller || !seller.approved) return send(res, 404, { error: 'This product is not available.' });
+
+  const auto = Boolean(seller.webhook_secret_hash);
+  const phoneDigits = String(seller.contact_phone || '').replace(/\D/g, '');
 
   await expireOldOrders();
   const base = product.price_ringgit * 100;
@@ -45,11 +52,15 @@ export default async function handler(req, res) {
         buyer_name: name,
         buyer_email: email,
         amount_cents: amountCents,
+        ...(auto ? {} : { expires_at: new Date(Date.now() + MANUAL_HOURS * 3600 * 1000).toISOString() }),
       }),
     });
     if (ins.ok) {
       const [row] = await ins.json();
       const amountText = ringgitText(row.amount_cents);
+      const payLine = auto
+        ? 'Pay the exact amount using the QR on the M-ID Marketplace. Your file is emailed to you once the payment is confirmed.'
+        : `Message ${esc(seller.display_name)} on WhatsApp (+${esc(phoneDigits)}) to arrange payment, quoting the order ID. Your file is emailed to you once the seller accepts the payment.`;
 
       // Emails never block the order: sendMail returns false if mail isn't set up.
       await Promise.all([
@@ -59,14 +70,14 @@ export default async function handler(req, res) {
           html: `<p>Hi ${esc(name)},</p>
             <p>Your order for <strong>${esc(product.title)}</strong> from ${esc(seller.display_name)} is placed.</p>
             <p>Order ID: <strong>${esc(row.id)}</strong><br>Amount to pay: <strong>${esc(amountText)}</strong></p>
-            <p>Pay the exact amount using the QR on the M-ID Marketplace. Your file is emailed to you once the payment is confirmed.</p>`,
+            <p>${payLine}</p>`,
         }),
         sendMail({
           to: seller.contact_email,
           subject: `New order ${row.id}`,
           html: `<p>New order <strong>${esc(row.id)}</strong></p>
             <p>Item: ${esc(product.title)}<br>Amount: <strong>${esc(amountText)}</strong><br>Buyer: ${esc(name)} &lt;${esc(email)}&gt;</p>
-            <p>Watch for the matching bank notification to confirm payment.</p>`,
+            <p>${auto ? 'Watch for the matching bank notification to confirm payment.' : 'Once you have received the payment, accept the order in your shop manager to send the file.'}</p>`,
         }),
       ]);
 
@@ -77,7 +88,9 @@ export default async function handler(req, res) {
         expiresAt: row.expires_at,
         productTitle: product.title,
         sellerName: seller.display_name,
-        qrUrl: seller.qr_url,
+        manual: !auto,
+        qrUrl: auto ? seller.qr_url : null,
+        contactPhone: auto ? null : phoneDigits,
       });
     }
     // 409 = that amount is taken by another pending order for this seller; try the next one.
