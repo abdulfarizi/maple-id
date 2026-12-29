@@ -3,20 +3,21 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>M-ID · Digital goods</title>
+<title>M-ID · Cell market</title>
 <style>
   :root { color-scheme: light dark; --fg:#111; --bg:#fff; --muted:#666; --line:#ddd; --accent:#1d6fe0; }
   @media (prefers-color-scheme: dark) { :root { --fg:#f2f2f2; --bg:#111; --muted:#9a9a9a; --line:#333; --accent:#5b9dff; } }
   * { box-sizing: border-box; }
   body { margin:0; font: 16px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
   main { max-width: 640px; margin: 0 auto; padding: 24px 16px 64px; }
-  h1 { font-size: 1.5rem; margin: 0 0 16px; }
-  .card { border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  h2 { font-size: 1.05rem; margin: 24px 0 8px; }
+  .card { border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:12px; }
   .price { font-weight:600; }
   .muted { color:var(--muted); font-size:.9rem; }
   label { display:block; margin:12px 0 4px; font-weight:600; }
-  input, select { width:100%; padding:10px; font:inherit; border:1px solid var(--line); border-radius:8px; background:transparent; color:var(--fg); }
-  button { margin-top:16px; padding:12px 16px; font:inherit; font-weight:600; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; width:100%; }
+  input { width:100%; padding:10px; font:inherit; border:1px solid var(--line); border-radius:8px; background:transparent; color:var(--fg); }
+  button { margin-top:12px; padding:12px 16px; font:inherit; font-weight:600; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; width:100%; }
   button:disabled { opacity:.5; cursor:default; }
   .qr { display:block; max-width:280px; width:100%; margin:12px auto; border-radius:8px; }
   .amount { font-size:1.4rem; font-weight:700; text-align:center; }
@@ -27,11 +28,13 @@
 </head>
 <body>
 <main>
-  <h1>Digital goods</h1>
+  <h1>Cell market</h1>
+  <p class="muted">Digital items from M-ID sellers. You pay the seller's own QR.</p>
 
   <div id="products"><p class="muted">Loading…</p></div>
 
   <form id="order" class="card hidden" autocomplete="off">
+    <p id="chosen" class="muted"></p>
     <label for="name">Your name</label>
     <input id="name" name="name" required maxlength="80">
 
@@ -43,8 +46,8 @@
   </form>
 
   <section id="payment" class="card hidden">
-    <p class="muted">Scan the DuitNow QR below and pay <strong>exactly</strong> this amount. The amount includes a small unique sen so your payment can be matched automatically.</p>
-    <img class="qr" src="/assets/duitnow-qr.png" alt="DuitNow QR">
+    <p class="muted">Scan the DuitNow QR below and pay <strong>exactly</strong> this amount. The small unique sen in the amount is how your payment is matched.</p>
+    <img class="qr" id="qrImg" alt="DuitNow QR">
     <p class="amount" id="amountText"></p>
     <p class="muted" id="expiry"></p>
     <p id="status" class="muted">Waiting for payment…</p>
@@ -53,9 +56,6 @@
 </main>
 
 <script>
-const SB_URL = 'https://qebbuxixnqsqjuprfpyv.supabase.co';
-const SB_KEY = 'sb_publishable_Qv4cn8rMnLdciXrOR6EjVg_AmG8vMIV';
-
 const productsEl = document.getElementById('products');
 const orderForm = document.getElementById('order');
 const submitBtn = document.getElementById('submit');
@@ -69,27 +69,35 @@ let pollTimer = null;
 function showError(el, msg) { el.textContent = msg; el.classList.remove('hidden'); }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
 
-async function loadProducts() {
+async function loadMarket() {
   try {
-    const r = await fetch(`${SB_URL}/rest/v1/products?active=eq.true&select=id,title,description,price_ringgit&order=created_at.desc`, {
-      headers: { apikey: SB_KEY, authorization: `Bearer ${SB_KEY}` },
-    });
-    const items = r.ok ? await r.json() : [];
+    const r = await fetch('/api/market');
+    const data = r.ok ? await r.json() : { products: [] };
+    const items = data.products || [];
     if (!items.length) { productsEl.innerHTML = '<p class="muted">Nothing for sale yet.</p>'; return; }
-    productsEl.innerHTML = items.map((p) => `
-      <div class="card">
-        <strong>${esc(p.title)}</strong>
-        <p class="muted">${esc(p.description)}</p>
-        <p class="price">RM ${Number(p.price_ringgit).toFixed(2)}</p>
-        <button type="button" data-id="${esc(p.id)}" data-title="${esc(p.title)}">Buy this</button>
-      </div>`).join('');
+
+    // group by seller, keeping the order the API returned
+    const groups = {};
+    items.forEach((p) => { (groups[p.sellerSlug] = groups[p.sellerSlug] || { name: p.sellerName, items: [] }).items.push(p); });
+
+    productsEl.innerHTML = Object.values(groups).map((g) => `
+      <h2>${esc(g.name)}</h2>
+      ${g.items.map((p) => `
+        <div class="card">
+          <strong>${esc(p.title)}</strong>
+          <p class="muted">${esc(p.description || '')}</p>
+          <p class="price">RM ${Number(p.price).toFixed(2)}</p>
+          <button type="button" data-id="${esc(p.id)}" data-title="${esc(p.title)}" data-seller="${esc(g.name)}">Buy this</button>
+        </div>`).join('')}`).join('');
+
     productsEl.querySelectorAll('button[data-id]').forEach((b) => b.addEventListener('click', () => {
-      selectedProduct = { id: b.dataset.id, title: b.dataset.title };
+      selectedProduct = { id: b.dataset.id, title: b.dataset.title, seller: b.dataset.seller };
+      document.getElementById('chosen').textContent = `${selectedProduct.title} from ${selectedProduct.seller}`;
       orderForm.classList.remove('hidden');
       orderForm.scrollIntoView({ behavior: 'smooth' });
     }));
   } catch {
-    productsEl.innerHTML = '<p class="error">Could not load products. Please refresh.</p>';
+    productsEl.innerHTML = '<p class="error">Could not load the market. Please refresh.</p>';
   }
 }
 
@@ -119,8 +127,9 @@ orderForm.addEventListener('submit', async (e) => {
 });
 
 function showPayment(order) {
+  document.getElementById('qrImg').src = order.qrUrl;
   document.getElementById('amountText').textContent = order.amountText;
-  document.getElementById('expiry').textContent = `Pay within 30 minutes. Order ${order.orderId.slice(0, 8)}.`;
+  document.getElementById('expiry').textContent = `Paying ${order.sellerName}. Pay within 30 minutes. Order ${order.orderId.slice(0, 8)}.`;
   statusEl.textContent = 'Waiting for payment…';
   downloadEl.classList.add('hidden');
   paymentEl.classList.remove('hidden');
@@ -146,7 +155,7 @@ async function poll(orderId) {
   } catch { /* try again on the next tick */ }
 }
 
-loadProducts();
+loadMarket();
 </script>
 </body>
 </html>
