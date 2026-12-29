@@ -72,7 +72,7 @@
     <main class="cm-main">
       <p class="cm-eyebrow">M-ID · Digital goods</p>
       <h1 class="cm-title">M-ID Marketplace</h1>
-      <p class="cm-lede">Digital items from M-ID sellers. You pay the seller's own QR, and the file comes to you once payment is confirmed.</p>
+      <p class="cm-lede">Digital items from M-ID sellers. Pay the seller as shown on their item, and the file is emailed to you once payment is confirmed.</p>
 
       <div id="products"><p class="cm-empty">Loading…</p></div>
 
@@ -84,15 +84,16 @@
         <label class="cm-label" for="email">Email (the file is sent to this address too)</label>
         <input class="cm-input" id="email" name="email" type="email" required maxlength="120">
 
-        <button id="submit" class="cm-btn" type="submit">Get payment QR</button>
+        <button id="submit" class="cm-btn" type="submit">Get payment details</button>
         <p id="formError" class="cm-error hidden"></p>
       </form>
 
       <section id="payment" class="cm-panel hidden">
-        <p class="cm-note">Scan the DuitNow QR and pay <strong>exactly</strong> this amount. The small unique sen in it is how your payment is matched.</p>
+        <p id="payNote" class="cm-note"></p>
         <img class="cm-qr" id="qrImg" alt="DuitNow QR">
         <p class="cm-amount" id="amountText"></p>
         <p class="cm-note" id="expiry"></p>
+        <div id="contact" class="hidden"></div>
         <p id="status" class="cm-status">Waiting for payment…</p>
         <a id="download" class="cm-download hidden" href="#">Download your file</a>
       </section>
@@ -174,10 +175,28 @@ orderForm.addEventListener('submit', async (e) => {
 });
 
 function showPayment(order) {
-  document.getElementById('qrImg').src = order.qrUrl;
+  const qr = document.getElementById('qrImg');
+  const contact = document.getElementById('contact');
   document.getElementById('amountText').textContent = order.amountText;
-  document.getElementById('expiry').textContent = `Paying ${order.sellerName}. Pay within 30 minutes. Order ${order.orderId.slice(0, 8)}.`;
-  statusEl.textContent = 'Waiting for payment…';
+  document.getElementById('expiry').textContent = `Order ${order.orderId.slice(0, 8)} · ${order.sellerName}`;
+
+  if (order.qrUrl) {
+    // the owner's shop: DuitNow QR, payment matched automatically
+    document.getElementById('payNote').innerHTML = 'Scan the DuitNow QR and pay <strong>exactly</strong> this amount. The small unique sen in it is how your payment is matched.';
+    qr.src = order.qrUrl;
+    qr.classList.remove('hidden');
+    contact.classList.add('hidden');
+    contact.innerHTML = '';
+  } else {
+    // every other shop: contact the seller, who accepts the payment by hand
+    document.getElementById('payNote').textContent = `Message ${order.sellerName} on WhatsApp to pay this amount. Quote the order ID so they can match it.`;
+    qr.classList.add('hidden');
+    const msg = encodeURIComponent(`Hi, I'm paying ${order.amountText} for order ${order.orderId} (${order.productTitle}).`);
+    contact.innerHTML = `<a class="cm-download" href="https://wa.me/${esc(order.contactPhone)}?text=${msg}" target="_blank" rel="noopener">Chat on WhatsApp</a>`;
+    contact.classList.remove('hidden');
+  }
+
+  statusEl.textContent = order.qrUrl ? 'Waiting for payment…' : 'Waiting for the seller to accept your payment…';
   downloadEl.classList.add('hidden');
   paymentEl.classList.remove('hidden');
   paymentEl.scrollIntoView({ behavior: 'smooth' });
