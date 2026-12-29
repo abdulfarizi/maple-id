@@ -4,8 +4,9 @@
 // Body:    { "text": "<full notification text>" }
 // The secret identifies the seller (only its sha256 is stored). A payment is matched only when the amount
 // equals exactly one pending order for that seller AND the buyer's name appears in the text.
-// Anything else is logged and left for manual review.
-import { sb, send, readBody, expireOldOrders, sha256Hex } from './_shop-core.mjs';
+// On a match the buyer gets a receipt with a download link (7 days) and the seller gets a paid notice.
+import { sb, send, readBody, expireOldOrders, sha256Hex, signFileUrl, ringgitText } from './_shop-core.mjs';
+import { sendMail, esc } from './_mail.mjs';
 
 // Pulls the first "RM 12.34" / "RM12.34" / "RM 1,234.56" style amount out of the notification text.
 function parseAmountCents(text) {
@@ -16,6 +17,34 @@ function parseAmountCents(text) {
 
 function normalise(s) {
   return s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// Receipt to the buyer, and a paid notice to the seller. Errors here never change the payment result.
+async function notifyPaid(orderId) {
+  const r = await sb(`/rest/v1/orders?id=eq.${orderId}&select=id,buyer_name,buyer_email,amount_cents,products(title,file_path),sellers(display_name,contact_email)`);
+  const rows = r.ok ? await r.json() : [];
+  const o = rows[0];
+  if (!o) return;
+  const product = o.products || {};
+  const seller = o.sellers || {};
+  const amountText = ringgitText(o.amount_cents);
+  const link = await signFileUrl(product.file_path, 604800);
+
+  await Promise.all([
+    sendMail({
+      to: o.buyer_email,
+      subject: `Receipt · ${product.title} · ${o.id}`,
+      html: `<p>Hi ${esc(o.buyer_name)}, thank you for your payment.</p>
+        <p>Order ID: <strong>${esc(o.id)}</strong><br>Item: ${esc(product.title)}<br>Seller: ${esc(seller.display_name)}<br>Amount paid: <strong>${esc(amountText)}</strong></p>
+        ${link ? `<p><a href="${esc(link)}">Download your file</a> (link valid for 7 days)</p>` : '<p>Your file will be sent to you shortly.</p>'}`,
+    }),
+    sendMail({
+      to: seller.contact_email,
+      subject: `Paid · order ${o.id}`,
+      html: `<p>Payment received for order <strong>${esc(o.id)}</strong></p>
+        <p>Item: ${esc(product.title)}<br>Amount: <strong>${esc(amountText)}</strong><br>Buyer: ${esc(o.buyer_name)} &lt;${esc(o.buyer_email)}&gt;</p>`,
+    }),
+  ]);
 }
 
 export default async function handler(req, res) {
@@ -74,6 +103,10 @@ export default async function handler(req, res) {
       matched_order_id: matchedOrderId,
     }),
   });
+
+  if (matchedOrderId) {
+    try { await notifyPaid(matchedOrderId); } catch { /* the payment is already recorded */ }
+  }
 
   return send(res, 200, { ok: true, matched: Boolean(matchedOrderId) });
 }
