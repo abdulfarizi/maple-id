@@ -10,6 +10,11 @@
   var HOLD_MS = 900, ARM_MS = 4000;
   var timer = 0, target = null, armedEl = null, armedAt = 0, lastHold = 0, releasing = false, afterHold = null, afterHoldTimer = 0;
 
+  function dropAfterHoldSoon() {
+    clearTimeout(afterHoldTimer);
+    afterHoldTimer = setTimeout(function () { afterHold = null; }, 600);
+  }
+
   function deleteTarget(el) { return el && el.closest ? el.closest(SEL) : null; }
 
   function setFill(el, on) {
@@ -52,7 +57,6 @@
     try { el.click(); } finally { releasing = false; armedEl = null; }
     // the browser also sends a click when the finger lifts: swallow that one too
     afterHold = el; clearTimeout(afterHoldTimer);
-    afterHoldTimer = setTimeout(function () { afterHold = null; }, 1500);
   }
 
   document.addEventListener('pointerdown', function (e) {
@@ -64,6 +68,8 @@
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (type) {
     document.addEventListener(type, function (e) {
       if (target && target !== armedEl) clearHold();
+      // the browser's click for a finished hold comes on release: keep that swallow alive until then
+      if (afterHold && type === 'pointerup') dropAfterHoldSoon();
     }, true);
   });
 
@@ -78,23 +84,20 @@
   document.addEventListener('keyup', function (e) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     if (target && target !== armedEl) clearHold();
+    if (afterHold) dropAfterHoldSoon();
   }, true);
 
   document.addEventListener('click', function (e) {
     var el = deleteTarget(e.target);
     if (!el) return;
     if (releasing && el === armedEl) return; // the hold has finished: let the button do its job
+    if (afterHold === el && e.detail > 0) { e.preventDefault(); e.stopImmediatePropagation(); afterHold = null; return; } // the click from lifting a finished hold
+    var recentHold = Date.now() - lastHold < 1200;
+    if (!recentHold && armedEl === el && Date.now() - armedAt < ARM_MS) { armedEl = null; return; } // second press: let it through
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (afterHold === el && e.detail > 0) { afterHold = null; return; } // the click from lifting a finished hold
-    var recentHold = Date.now() - lastHold < 1200;
     if (recentHold) { hint(el, 'Keep holding to delete'); return; }
     // no hold: an assistive-tech press. Arm once, then a second press within the window deletes
-    if (armedEl === el && Date.now() - armedAt < ARM_MS) {
-      releasing = true; armedEl = el;
-      try { el.click(); } finally { releasing = false; armedEl = null; }
-      return;
-    }
     armedEl = el; armedAt = Date.now();
     hint(el, 'Press again to delete');
   }, true);
