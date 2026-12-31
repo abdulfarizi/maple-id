@@ -1,0 +1,87 @@
+/* ───────── Maple ID · Studio, 2027 glass redesign ─────────
+ * Loaded after the Studio layer (studio-new*.css), only on /studio. Visual only: the same groups, fields,
+ * tabs, buttons and preview as before, restyled as frosted glass cards on the makeover's colours.
+ * Scoped to .studio-v2 so nothing else on the site changes. */
+
+.studio-v2{
+  --sg-edge:color-mix(in srgb,var(--ink,#fff) 12%,transparent);
+  --sg-edge-soft:color-mix(in srgb,var(--ink,#fff) 7%,transparent);
+  --sg-fill:color-mix(in srgb,var(--ink,#fff) 4%,transparent);
+  --sg-fill-hi:color-mix(in srgb,var(--ink,#fff) 8%,transparent);
+  --sg-glass:color-mix(in srgb,var(--panel-solid,#ffffff) calc(52% + var(--gb,14)*1.1%),transparent);
+  --sg-blur:blur(calc(var(--gb,14)*1px)) saturate(160%);
+  --sg-shine:inset 0 1px 0 color-mix(in srgb,#fff 14%,transparent);
+  --sg-lift:0 26px 56px -34px rgba(0,0,0,.55);
+  --sg-r:22px;
+}
+
+/* top link bar */
+.studio-v2 .linkbar{
+  -webkit-backdrop-filter:var(--sg-blur);backdrop-filter:var(--sg-blur);
+  background:var(--sg-glass);border:1px solid var(--sg-edge);border-radius:var(--sg-r);
+  box-shadow:var(--sg-shine),var(--sg-lift);
+}
+
+/* group tabs: a frosted segmented control */
+.studio-v2 .editor .tabs{
+  -webkit-backdrop-filter:var(--sg-blur);backdrop-filter:var(--sg-blur);
+  background:var(--sg-fill);border:1px solid var(--sg-edge-soft);border-radius:999px;padding:5px;gap:4px;
+}
+.studio-v2 .editor .tab{border-radius:999px;transition:background .2s,color .2s,box-shadow .2s}
+.studio-v2 .editor .tab:hover{background:var(--sg-fill-hi)}
+.studio-v2 .editor .tab.active{
+  background:linear-gradient(135deg,color-mix(in srgb,var(--accent,#ff6a3d) 85%,#fff 15%),var(--accent,#ff6a3d));
+  color:#fff;box-shadow:0 10px 24px -12px var(--accent-glow,rgba(255,106,61,.7)),var(--sg-shine);
+}
+
+/* each section is a glass card */
+.studio-v2 .editor fieldset{
+  -webkit-backdrop-filter:var(--sg-blur);backdrop-filter:var(--sg-blur);
+  background:linear-gradient(160deg,color-mix(in srgb,var(--ink,#fff) 5%,transparent),color-mix(in srgb,var(--ink,#fff) 1.5%,transparent)),var(--sg-glass);
+  border:1px solid var(--sg-edge);border-radius:var(--sg-r);box-shadow:var(--sg-shine),0 18px 40px -30px rgba(0,0,0,.5);
+  padding:16px 18px;margin:0 0 14px;
+}
+.studio-v2 .editor fieldset > legend{font-weight:600;letter-spacing:-.01em}
+.studio-v2 .editor fieldset.st2-acc:not(.st2-open){padding-bottom:12px}
+.studio-v2 .editor fieldset.st2-acc > legend:hover{color:var(--accent,#ff6a3d)}
+.studio-v2 .editor fieldset.st2-acc:hover{border-color:color-mix(in srgb,var(--accent,#ff6a3d) 30%,transparent)}
+
+/* fields */
+.studio-v2 .field input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),
+.studio-v2 .field select,.studio-v2 .field textarea,.studio-v2 .row input,.studio-v2 .row select{
+  background:var(--sg-fill)!important;border:1px solid var(--sg-edge-soft)!important;border-radius:14px!important;
+}
+.studio-v2 .field input:focus,.studio-v2 .field select:focus,.studio-v2 .field textarea:focus{
+  border-color:color-mix(in srgb,var(--accent,#ff6a3d) 60%,transparent)!important;background:var(--sg-fill-hi)!important;
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#ff6a3d) 28%,transparent)!important;
+}
+
+/* toggles and option tiles */
+.studio-v2 .toggle{border-radius:999px}
+.studio-v2 .layout-opt span,.studio-v2 .swatch span{border-radius:14px}
+
+/* save bar floats as glass */
+.studio-v2 .editor .savebar{
+  -webkit-backdrop-filter:var(--sg-blur);backdrop-filter:var(--sg-blur);
+  background:var(--sg-glass);border:1px solid var(--sg-edge);border-radius:999px;box-shadow:var(--sg-shine),0 20px 40px -26px rgba(0,0,0,.6);
+}
+
+/* live preview sits on a glass frame */
+.studio-v2 .preview{
+  border:1px solid var(--sg-edge);border-radius:var(--sg-r);overflow:hidden;
+  box-shadow:var(--sg-shine),var(--sg-lift);
+}
+.studio-v2 .preview .eyebrow{letter-spacing:.14em}
+.studio-v2 .st-switch{
+  -webkit-backdrop-filter:var(--sg-blur);backdrop-filter:var(--sg-blur);
+  background:var(--sg-fill);border:1px solid var(--sg-edge-soft);border-radius:999px;
+}
+
+/* buttons */
+.studio-v2 .btn{border-radius:999px}
+.studio-v2 .btn-accent{box-shadow:0 14px 30px -14px var(--accent-glow,rgba(255,106,61,.6)),var(--sg-shine)}
+
+@media (prefers-reduced-transparency:reduce){
+  .studio-v2 .linkbar,.studio-v2 .editor .tabs,.studio-v2 .editor fieldset,.studio-v2 .editor .savebar,.studio-v2 .st-switch{
+    -webkit-backdrop-filter:none;backdrop-filter:none}
+}
