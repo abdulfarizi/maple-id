@@ -208,3 +208,17 @@ h1,h2,h3{font-family:var(--fx-display);letter-spacing:-.02em;font-weight:400;tex
 @media (prefers-reduced-motion:reduce){
   *{transition:none!important;animation-duration:.01ms!important}
 }
+
+/* ─── Phone: the homepage stage stacks in one column so nothing overlaps ─── */
+@media (max-width:600px){
+  #maple-home .stage{min-height:0;display:flex;flex-direction:column;align-items:center;gap:14px;padding:64px 14px 18px}
+  #maple-home .stage > svg{top:40%;width:min(300px,80%)}
+  #maple-home .stage .mh2-ring{top:40%;width:min(300px,80%)}
+  #maple-home .stage .hero-card{position:relative;left:auto;top:auto;margin:0;width:min(300px,86%);max-width:none;z-index:2}
+  #maple-home .stage .mh2-demo{position:absolute;left:14px;top:14px;transform:none}
+  #maple-home .stage .mh2-chip.c1,#maple-home .stage .mh2-chip.c2{position:relative;top:auto;left:auto;right:auto;bottom:auto;width:min(300px,86%);z-index:3}
+  #maple-home .stage .theme-pick{position:relative;left:auto;right:auto;bottom:auto;width:100%;max-width:none;z-index:3;
+    background:#0b141b;border:1px solid var(--fx-line);padding:14px;box-sizing:border-box}
+  :root{--fx-glass-hi:color-mix(in srgb,#0b141b 94%,transparent)}
+  .dock{-webkit-backdrop-filter:blur(28px);backdrop-filter:blur(28px)}
+}
