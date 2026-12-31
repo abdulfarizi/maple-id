@@ -19,6 +19,16 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&family=Unbounded:wght@600;700&family=Manrope:wght@400;500;600;650;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/assets/maple-soft-2026.css?v=1" />
+    <script>
+      (function(){
+        try {
+          var hasSession = localStorage.getItem("netlify-identity") || localStorage.getItem("sb-qebbuxixnqsqjuprfpyv-auth-token") || document.cookie.includes("nf_jwt");
+          if (!hasSession && !location.search.includes("logged")) {
+            location.replace("/home.html");
+          }
+        } catch(e) {}
+      })();
+    </script>
     
     <!-- Supabase bridge: real Supabase Auth sessions + database rules (see supabase_setup.sql) -->
     <script>
