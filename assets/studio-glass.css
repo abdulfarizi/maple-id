@@ -47,13 +47,13 @@
 .studio-v2 .editor fieldset.st2-acc:hover{border-color:color-mix(in srgb,var(--accent,#ff6a3d) 30%,transparent)}
 
 /* fields */
-.studio-v2 .field input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),
-.studio-v2 .field select,.studio-v2 .field textarea,.studio-v2 .row input,.studio-v2 .row select{
-  background:var(--sg-fill)!important;border:1px solid var(--sg-edge-soft)!important;border-radius:14px!important;
+:where(.studio-v2 .field input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),
+.studio-v2 .field select,.studio-v2 .field textarea,.studio-v2 .row input,.studio-v2 .row select){
+  background:var(--sg-fill);border:1px solid var(--sg-edge-soft);border-radius:14px;
 }
 .studio-v2 .field input:focus,.studio-v2 .field select:focus,.studio-v2 .field textarea:focus{
-  border-color:color-mix(in srgb,var(--accent,#ff6a3d) 60%,transparent)!important;background:var(--sg-fill-hi)!important;
-  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#ff6a3d) 28%,transparent)!important;
+  border-color:color-mix(in srgb,var(--accent,#ff6a3d) 60%,transparent);background:var(--sg-fill-hi);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#ff6a3d) 28%,transparent);
 }
 
 /* toggles and option tiles */

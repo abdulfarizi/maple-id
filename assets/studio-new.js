@@ -265,6 +265,10 @@
       var classic = document.createElement('a');   // plain link on purpose: a full page load opens the classic Studio
       classic.className = 'btn btn-sm'; classic.href = '/studio';
       classic.innerHTML = '<i class="fa-solid fa-clock-rotate-left"></i> Classic';
+      var mkt = document.createElement('a');   // Marketplace sits in the Studio bar too, as in the main nav
+      mkt.className = 'btn btn-sm'; mkt.href = '/sell';
+      mkt.innerHTML = '<i class="fa-solid fa-store"></i> Marketplace';
+      act.appendChild(mkt);
       act.appendChild(classic);
     }
 

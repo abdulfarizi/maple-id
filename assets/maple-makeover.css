@@ -41,22 +41,22 @@ h3{font-weight:640;letter-spacing:-.02em}
 p{text-wrap:pretty;line-height:1.6}
 
 /* ---- header, dock and menus: thick frosted glass with a bright top edge ---- */
-.topbar,#nav-actions,.dock,.sh-menu,.sh-panel,.shell-menu,.tv-pop,.pop,.menu-pop,
-.modal-card,.music-panel,.sheet,.drawer{
+:where(.topbar,#nav-actions,.dock,.sh-menu,.sh-panel,.shell-menu,.tv-pop,.pop,.menu-pop,
+.modal-card,.music-panel,.sheet,.drawer){
   -webkit-backdrop-filter:var(--mk-blur);backdrop-filter:var(--mk-blur);
-  background:var(--mk-tint)!important;
-  border-color:var(--mk-edge)!important;
+  background:var(--mk-tint);
+  border-color:var(--mk-edge);
   box-shadow:var(--mk-rim),0 22px 50px -26px rgba(0,0,0,.6);
 }
 .topbar{border-bottom:1px solid var(--mk-edge-soft)}
-.dock{background:var(--mk-tint-strong)!important;-webkit-backdrop-filter:blur(28px) saturate(170%)!important;backdrop-filter:blur(28px) saturate(170%)!important;border-radius:999px!important}
+.dock{background:var(--mk-tint-strong);-webkit-backdrop-filter:blur(28px) saturate(170%)!important;backdrop-filter:blur(28px) saturate(170%)!important;border-radius:999px!important}
 
 /* ---- cards and panels: the main glass surface ---- */
-.idcard,.panel,.card,.pc-cta,.support,.cta-card{
+:where(.idcard,.panel,.card,.pc-cta,.support,.cta-card){
   position:relative;isolation:isolate;
   -webkit-backdrop-filter:var(--mk-blur);backdrop-filter:var(--mk-blur);
-  background:var(--mk-sheen),var(--mk-tint)!important;
-  border:1px solid var(--mk-edge)!important;
+  background:var(--mk-sheen),var(--mk-tint);
+  border:1px solid var(--mk-edge);
   border-radius:var(--mk-r-xl);
   box-shadow:var(--mk-lift),var(--mk-rim);
 }
@@ -97,7 +97,7 @@ p{text-wrap:pretty;line-height:1.6}
 }
 .btn:not(.btn-accent):hover{background:color-mix(in srgb,var(--mk-ink) 14%,transparent);transform:translateY(-2px)}
 .btn.btn-accent{
-  background:var(--mk-accent-grad)!important;
+  background:var(--mk-accent-grad);
   color:#fff;border:1px solid color-mix(in srgb,#fff 28%,transparent);
   box-shadow:0 18px 36px -16px var(--accent-glow,rgba(255,106,61,.7)),inset 0 1px 0 color-mix(in srgb,#fff 35%,transparent);
 }
@@ -173,9 +173,9 @@ input:focus,select:focus,textarea:focus{
 }
 #maple-home .mh-title span{text-shadow:0 10px 40px color-mix(in srgb,var(--accent,#ff6a3d) 35%,transparent)}
 #maple-home .stage{position:relative}
-#maple-home .stage .hero-card,#maple-home .stage .idcard{
+:where(#maple-home .stage .hero-card,#maple-home .stage .idcard){
   -webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);
-  background:var(--mk-sheen),var(--mk-tint)!important;border:1px solid var(--mk-edge)!important;
+  background:var(--mk-sheen),var(--mk-tint);border:1px solid var(--mk-edge);
   border-radius:var(--mk-r-xl)!important;box-shadow:var(--mk-lift),var(--mk-rim)!important;
 }
 #maple-home .mh2-ring{border-color:color-mix(in srgb,var(--accent,#ff6a3d) 40%,transparent)!important}
