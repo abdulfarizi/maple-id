@@ -12,12 +12,10 @@
   var THEME_LIST = [
     ['maple', 'Maple 🍁', '#ff6a3d', '#ffb547'], ['flame', 'Flame', '#ff6a3d', '#ffb547'], ['cyber', 'Cyber', '#2fd6e8', '#8c7bff'], ['emerald', 'Emerald', '#22b783', '#b5e04f'],
     ['sakura', 'Sakura', '#f2559f', '#ffa77d'], ['autumn', 'Autumn', '#f59e0b', '#ef4444'], ['sunset', 'Sunset', '#fb7185', '#fbbf24'], ['crimson', 'Crimson', '#ef4444', '#f97316'],
-    ['gold', 'Gold', '#facc15', '#f59e0b'], ['forest', 'Forest', '#84cc16', '#16a34a'], ['ocean', 'Ocean', '#3b82f6', '#22d3ee'], ['violet', 'Violet', '#a855f7', '#ec4899'],
-    ['mono', 'Mono', '#e5e7eb', '#9ca3af'], ['midnight', 'Midnight', '#6366f1', '#38bdf8'], ['ice', 'Ice', '#7dd3fc', '#e0f2fe'], ['candy', 'Candy', '#f472b6', '#c084fc'],
-    ['matcha', 'Matcha', '#a3b18a', '#dad7cd'],
-    ['aurora', 'Aurora', '#2dd4bf', '#a78bfa'], ['rose', 'Rose', '#f4a6b7', '#f9d5c5'], ['lava', 'Lava', '#ff3b00', '#ffcc00'], ['mint', 'Mint', '#6ee7b7', '#d9f99d'],
-    ['grape', 'Grape', '#c026d3', '#7c3aed'], ['sand', 'Sand', '#d6a76a', '#f5e1b8'], ['lime', 'Lime', '#c6ff00', '#00e676'], ['sky', 'Sky', '#38bdf8', '#a5b4fc'],
-    ['neon', 'Neon', '#ff2bd6', '#00f0ff'], ['galaxy', 'Galaxy', '#7c3aed', '#22d3ee'], ['coral', 'Coral', '#ff7e67', '#ffd1a9'], ['toxic', 'Toxic', '#39ff14', '#d4ff00'], ['ruby', 'Ruby', '#e11d48', '#fb7185'], ['sapphire', 'Sapphire', '#2563eb', '#60a5fa'], ['amber', 'Amber', '#ffb000', '#ff6a00'], ['storm', 'Storm', '#94a3b8', '#38bdf8'], ['bubblegum', 'Bubblegum', '#ff77e9', '#77f0ff'], ['cocoa', 'Cocoa', '#c08a5b', '#e8c9a0'], ['retro', 'Retro', '#ff6ec7', '#ffe66d'], ['tropical', 'Tropical', '#00d4aa', '#ffd23f']
+    ['gold', 'Gold', '#facc15', '#f59e0b'], ['forest', 'Forest', '#84cc16', '#16a34a'], ['ocean', 'Ocean', '#3b82f6', '#22d3ee'], ['mono', 'Mono', '#e5e7eb', '#9ca3af'], ['midnight', 'Midnight', '#6366f1', '#38bdf8'], ['ice', 'Ice', '#7dd3fc', '#e0f2fe'], ['matcha', 'Matcha', '#a3b18a', '#dad7cd'],
+    ['rose', 'Rose', '#f4a6b7', '#f9d5c5'], ['lava', 'Lava', '#ff3b00', '#ffcc00'], ['mint', 'Mint', '#6ee7b7', '#d9f99d'],
+    ['sand', 'Sand', '#d6a76a', '#f5e1b8'], ['lime', 'Lime', '#c6ff00', '#00e676'], ['sky', 'Sky', '#38bdf8', '#a5b4fc'],
+    ['neon', 'Neon', '#ff2bd6', '#00f0ff'], ['coral', 'Coral', '#ff7e67', '#ffd1a9'], ['toxic', 'Toxic', '#39ff14', '#d4ff00'], ['ruby', 'Ruby', '#e11d48', '#fb7185'], ['sapphire', 'Sapphire', '#2563eb', '#60a5fa'], ['amber', 'Amber', '#ffb000', '#ff6a00'], ['storm', 'Storm', '#94a3b8', '#38bdf8'], ['bubblegum', 'Bubblegum', '#ff77e9', '#77f0ff'], ['cocoa', 'Cocoa', '#c08a5b', '#e8c9a0'], ['retro', 'Retro', '#ff6ec7', '#ffe66d'], ['tropical', 'Tropical', '#00d4aa', '#ffd23f']
   ];
   var KNOWN = THEME_LIST.map(function (t) { return t[0]; });
   var HEX = /^#[0-9a-f]{6}$/i;
@@ -28,12 +26,12 @@
   var theme = {
     read: function () { try { var o = JSON.parse(localStorage.getItem(UI_KEY) || 'null'); return o && KNOWN.indexOf(o.theme) > -1 ? o : null; } catch (e) { return null; } },
     save: function (t, a, b) {
-      try { localStorage.setItem(UI_KEY, JSON.stringify({ theme: KNOWN.indexOf(t) > -1 ? t : 'grape', accent: HEX.test(a || '') ? a : '', accent2: HEX.test(b || '') ? b : '' })); } catch (e) {}
+      try { localStorage.setItem(UI_KEY, JSON.stringify({ theme: KNOWN.indexOf(t) > -1 ? t : 'ice', accent: HEX.test(a || '') ? a : '', accent2: HEX.test(b || '') ? b : '' })); } catch (e) {}
     },
     clear: function () { try { localStorage.removeItem(UI_KEY); } catch (e) {} },
     /* paint the page with a theme (and optional custom colours) */
     apply: function (t, a, b) {
-      t = KNOWN.indexOf(t) > -1 ? t : 'grape';
+      t = KNOWN.indexOf(t) > -1 ? t : 'ice';
       root.setAttribute('data-theme', t);
       ['--accent', '--accent-2', '--accent-soft', '--accent-glow', '--soft'].forEach(function (v) { root.style.removeProperty(v); });
       if (HEX.test(a || '')) {
@@ -46,7 +44,7 @@
       theme.meta();
     },
     /* the visitor's own saved Studio theme (or the default) */
-    restore: function () { var o = theme.read(); theme.apply(o ? o.theme : 'grape', o && o.accent, o && o.accent2); },
+    restore: function () { var o = theme.read(); theme.apply(o ? o.theme : 'ice', o && o.accent, o && o.accent2); },
     /* browser / PWA bar colour follows the theme */
     meta: function () {
       var m = document.querySelector('meta[name=theme-color]'); if (!m) return;

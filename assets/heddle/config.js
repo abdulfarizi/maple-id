@@ -8,9 +8,9 @@ export const CONFIG = {
   },
 
   colors: {
-    accent: '#ff6a3d',           // the light in every illustration and the wide panel
-    hot: '#ffe3d6',              // the brightest highlights
-    ground: '#0b0a0d',           // the background of the section
+    accent: '#22d3ee',           // the light in every illustration and the wide panel
+    hot: '#e6fbff',              // the brightest highlights
+    ground: '#05080c',           // the background of the section
   },
 
   nav: [],

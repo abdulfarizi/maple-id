@@ -1,0 +1,175 @@
+/* ───────── M-ID · Frost Grid (2027 redesign) ─────────
+ * One design for every page: a dark frost-grid canvas, ice-cyan light, hairline glass panels,
+ * mono labels. This file replaces the earlier makeover and Studio glass layers.
+ * Colour comes from the theme (--accent). The default theme is "ice"; no purple anywhere. */
+
+:root{
+  --fx-bg:#05080c;
+  --fx-ink:#e6f7fb;
+  --fx-mute:#7b93a0;
+  --fx-cyan:var(--accent,#22d3ee);
+  --fx-line:color-mix(in srgb,var(--fx-cyan) 22%,transparent);
+  --fx-line-soft:color-mix(in srgb,#fff 8%,transparent);
+  --fx-glass:color-mix(in srgb,#0b141b 62%,transparent);
+  --fx-glass-hi:color-mix(in srgb,#0b141b 78%,transparent);
+  --fx-blur:blur(22px) saturate(170%);
+  --fx-shine:inset 0 1px 0 color-mix(in srgb,#fff 12%,transparent);
+  --fx-lift:0 30px 60px -36px rgba(0,0,0,.8);
+  --fx-r:16px;
+  --fx-r-lg:22px;
+  --fx-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+}
+
+/* canvas: a frost grid with a cyan light in the corner */
+html,body{background-color:var(--fx-bg);color:var(--fx-ink)}
+body{
+  background-image:
+    radial-gradient(900px 560px at 85% -8%,color-mix(in srgb,var(--fx-cyan) 20%,transparent),transparent 70%),
+    linear-gradient(color-mix(in srgb,#fff 4%,transparent) 1px,transparent 1px),
+    linear-gradient(90deg,color-mix(in srgb,#fff 4%,transparent) 1px,transparent 1px);
+  background-size:auto,56px 56px,56px 56px;
+  background-attachment:fixed;
+}
+h1,h2,h3{letter-spacing:-.03em;font-weight:700}
+p{text-wrap:pretty;line-height:1.6}
+::selection{background:color-mix(in srgb,var(--fx-cyan) 40%,transparent)}
+
+/* mono kicker labels, used for every eyebrow and tag */
+.eyebrow,.mh2-kicker,.bx-tag,.st2-badge,.linkbar-actions .st2-badge{
+  font-family:var(--fx-mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+}
+
+/* glass surfaces: header, dock, menus, modals */
+:where(.topbar,#nav-actions,.dock,.sh-menu,.sh-panel,.shell-menu,.tv-pop,.pop,.menu-pop,
+.modal-card,.music-panel,.sheet,.drawer){
+  -webkit-backdrop-filter:var(--fx-blur);backdrop-filter:var(--fx-blur);
+  background:var(--fx-glass);border-color:var(--fx-line-soft);
+  box-shadow:var(--fx-shine),var(--fx-lift);
+}
+.topbar{border-bottom:1px solid var(--fx-line)}
+.dock{background:var(--fx-glass-hi);border-radius:999px;-webkit-backdrop-filter:blur(28px) saturate(170%);backdrop-filter:blur(28px) saturate(170%)}
+
+/* panels and cards */
+:where(.idcard,.panel,.card,.pc-cta,.support,.cta-card){
+  position:relative;isolation:isolate;
+  -webkit-backdrop-filter:var(--fx-blur);backdrop-filter:var(--fx-blur);
+  background:linear-gradient(160deg,color-mix(in srgb,#fff 5%,transparent),transparent 40%),var(--fx-glass);
+  border:1px solid var(--fx-line-soft);border-radius:var(--fx-r-lg);
+  box-shadow:var(--fx-shine),var(--fx-lift);
+}
+
+/* buttons: square-ish, mono-free, cyan for the main action */
+.btn{
+  border-radius:12px;border:1px solid var(--fx-line-soft);
+  background:color-mix(in srgb,#fff 6%,transparent);color:var(--fx-ink);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  box-shadow:var(--fx-shine);
+  transition:background .2s,border-color .2s,transform .18s cubic-bezier(.22,1,.36,1),box-shadow .2s;
+}
+.btn:not(.btn-accent):hover{background:color-mix(in srgb,var(--fx-cyan) 14%,transparent);border-color:var(--fx-line);transform:translateY(-1px)}
+.btn.btn-accent{
+  background:linear-gradient(135deg,color-mix(in srgb,var(--fx-cyan) 90%,#fff 10%),var(--fx-cyan));
+  color:#031018;border-color:transparent;font-weight:650;
+  box-shadow:0 16px 34px -16px var(--accent-glow,rgba(34,211,238,.7)),inset 0 1px 0 color-mix(in srgb,#fff 40%,transparent);
+}
+.btn.btn-accent:hover{transform:translateY(-1px);box-shadow:0 20px 40px -16px var(--accent-glow,rgba(34,211,238,.8))}
+.btn:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--fx-cyan) 45%,transparent)}
+
+/* inputs */
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea{
+  border-radius:12px;border:1px solid var(--fx-line-soft);background:color-mix(in srgb,#fff 4%,transparent);color:var(--fx-ink);
+}
+input:focus,select:focus,textarea:focus{border-color:var(--fx-line);box-shadow:0 0 0 3px color-mix(in srgb,var(--fx-cyan) 25%,transparent);outline:none}
+
+/* ─── Studio: the same layout, one design ─── */
+.studio-v2 .linkbar,.studio-v2 .editor .savebar,.studio-v2 .st-switch{
+  -webkit-backdrop-filter:var(--fx-blur);backdrop-filter:var(--fx-blur);
+  background:var(--fx-glass);border:1px solid var(--fx-line-soft);border-radius:var(--fx-r-lg);box-shadow:var(--fx-shine),var(--fx-lift);
+}
+.studio-v2 .editor .tabs{background:color-mix(in srgb,#fff 4%,transparent);border:1px solid var(--fx-line-soft);border-radius:999px;padding:5px}
+.studio-v2 .editor .tab{border-radius:999px}
+.studio-v2 .editor .tab.active{background:linear-gradient(135deg,color-mix(in srgb,var(--fx-cyan) 90%,#fff 10%),var(--fx-cyan));color:#031018}
+.studio-v2 .editor fieldset{
+  -webkit-backdrop-filter:var(--fx-blur);backdrop-filter:var(--fx-blur);
+  background:var(--fx-glass);border:1px solid var(--fx-line-soft);border-radius:var(--fx-r-lg);
+}
+.studio-v2 .editor fieldset.st2-acc > legend:hover{color:var(--fx-cyan)}
+.studio-v2 .preview{border:1px solid var(--fx-line-soft);border-radius:var(--fx-r-lg);overflow:hidden;box-shadow:var(--fx-shine),var(--fx-lift)}
+.studio-v2 .btn{min-height:38px;padding:9px 18px;font-weight:550}
+.studio-v2 .btn.btn-sm{min-height:32px;padding:6px 14px;font-size:13px}
+.studio-v2 .btn.icon{width:36px;height:36px;min-height:0;padding:0;border-radius:50%}
+.studio-v2 .btn.mxs-del:hover,.studio-v2 .btn.btn-danger:hover{background:color-mix(in srgb,#ef4444 18%,transparent);border-color:color-mix(in srgb,#ef4444 55%,transparent);color:#ff8a8a}
+.studio-v2 .field input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),
+.studio-v2 .field select,.studio-v2 .field textarea,.studio-v2 .row input,.studio-v2 .row select{border-radius:12px}
+
+/* hold to delete: a red fill grows across the button while it is held (maple-hold-delete.js) */
+.studio-v2 [data-mxs-del],.studio-v2 [data-mxs-catdel],.studio-v2 [data-dkg-del],
+.studio-v2 [data-dkbg-clear],.studio-v2 [data-lyr-clear]{position:relative;overflow:visible;touch-action:manipulation;-webkit-touch-callout:none}
+.studio-v2 .hd-holding{
+  background-image:linear-gradient(to right,color-mix(in srgb,#ef4444 55%,transparent) calc(var(--hd-p,0)*100%),transparent calc(var(--hd-p,0)*100%));
+  border-color:color-mix(in srgb,#ef4444 60%,transparent);color:#ffb4b4;transform:scale(.98);
+}
+.studio-v2 .hd-hint{
+  position:absolute;right:0;bottom:calc(100% + 6px);white-space:nowrap;pointer-events:none;
+  font-size:11px;font-weight:600;letter-spacing:.02em;padding:4px 9px;border-radius:999px;
+  background:var(--fx-glass-hi);color:var(--fx-ink);border:1px solid var(--fx-line);z-index:5;
+}
+@media (prefers-reduced-motion:reduce){.studio-v2 .hd-holding{transform:none}}
+
+/* ─── Homepage ─── */
+#maple-home{position:relative}
+#maple-home .hero{
+  position:relative;isolation:isolate;margin:18px auto 0;max-width:1240px;
+  padding:clamp(28px,4vw,56px);border-radius:var(--fx-r-lg);overflow:hidden;
+  -webkit-backdrop-filter:var(--fx-blur);backdrop-filter:var(--fx-blur);
+  background:var(--fx-glass);border:1px solid var(--fx-line);box-shadow:var(--fx-shine),var(--fx-lift);
+}
+#maple-home .hero::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--fx-cyan) 12%,transparent) 50%,transparent);
+}
+#maple-home .mh-title span{text-shadow:0 0 40px color-mix(in srgb,var(--fx-cyan) 45%,transparent);color:var(--fx-cyan)}
+#maple-home .mh2-pill,#maple-home .mh2-chip,#maple-home .mh2-demo,#maple-home .theme-pick,
+#maple-home .mh2-proof li,#maple-home .slug-status,#maple-home .gt{
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
+  background:color-mix(in srgb,#fff 5%,transparent);border:1px solid var(--fx-line-soft);border-radius:999px;
+}
+#maple-home .mh2-claim .mh2-field,#maple-home .claim .mh2-field{border-radius:999px;border:1px solid var(--fx-line);background:color-mix(in srgb,#fff 5%,transparent)}
+#maple-home .stage{position:relative}
+#maple-home .stage .hero-card,#maple-home .stage .idcard{
+  -webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);
+  background:linear-gradient(160deg,color-mix(in srgb,#fff 6%,transparent),transparent 45%),var(--fx-glass);
+  border:1px solid var(--fx-line);border-radius:var(--fx-r-lg);box-shadow:var(--fx-shine),var(--fx-lift);
+}
+#maple-home .mh2-ring{border-color:var(--fx-line)}
+#maple-home .ticker,#maple-home .mh2-ticker{
+  max-width:1240px;margin:28px auto 0;padding:14px 0 16px;border-radius:var(--fx-r);
+  -webkit-backdrop-filter:var(--fx-blur);backdrop-filter:var(--fx-blur);
+  background:var(--fx-glass);border:1px solid var(--fx-line-soft);
+}
+#maple-home .sec-head,#maple-home .mh2-head{
+  max-width:1240px;margin:72px auto 24px;padding:clamp(22px,3vw,34px);border-radius:var(--fx-r-lg);
+  -webkit-backdrop-filter:var(--fx-blur);backdrop-filter:var(--fx-blur);
+  background:var(--fx-glass);border:1px solid var(--fx-line-soft);box-shadow:var(--fx-shine),var(--fx-lift);
+}
+#maple-home .mh2-kicker{padding:6px 14px;border-radius:999px;border:1px solid var(--fx-line);color:var(--fx-cyan)}
+#maple-home .bento{max-width:1240px;margin:0 auto;gap:18px}
+#maple-home .bx{
+  position:relative;overflow:hidden;isolation:isolate;
+  -webkit-backdrop-filter:var(--fx-blur);backdrop-filter:var(--fx-blur);
+  background:linear-gradient(160deg,color-mix(in srgb,#fff 5%,transparent),transparent 40%),var(--fx-glass);
+  border:1px solid var(--fx-line-soft);border-radius:var(--fx-r-lg);box-shadow:var(--fx-shine),var(--fx-lift);
+  transition:transform .3s cubic-bezier(.22,1,.36,1),border-color .3s;
+}
+#maple-home .bx:hover{transform:translateY(-4px);border-color:var(--fx-line)}
+#maple-home .bx-tag{padding:5px 12px;border-radius:999px;border:1px solid var(--fx-line-soft);color:var(--fx-cyan)}
+#maple-home .slug-status:empty{background:none;border:0;box-shadow:none;padding:0;margin:0}
+
+/* a reader who asks for less transparency gets solid panels */
+@media (prefers-reduced-transparency:reduce){
+  :root{--fx-glass:#0b141b;--fx-glass-hi:#0b141b}
+  *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important;animation-duration:.01ms!important}
+}
