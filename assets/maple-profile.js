@@ -29,6 +29,15 @@
     });
     var shop = page.querySelector('.shop,.dg-shop,[data-shop]'); if (shop && !shop.dataset.sec) shop.dataset.sec = 'shop';
 
+    // Glass redesign: a WhatsApp button under the profile card, when the owner has a phone number
+    var digits = String(p.contactPhone || '').replace(/[^0-9]/g, '');
+    if (digits && card && !page.querySelector('.mg-contact')) {
+      var row = document.createElement('div'); row.className = 'mg-contact';
+      row.innerHTML = '<a class="btn btn-accent" href="https://wa.me/' + digits + '" target="_blank" rel="noopener noreferrer"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i>WhatsApp</a>';
+      var host = page.querySelector('.pc-left') || card;
+      host.appendChild(row);
+    }
+
     var mx = window.MX, html = '';
     if (mx && mx.musicOn(p)) html += mx.musicHTML(p.musicLikes);
     if (mx && mx.animeOn(p)) html += mx.animeHTML(p.anime, { cats: p.animeCats });
