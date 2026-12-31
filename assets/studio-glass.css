@@ -118,3 +118,19 @@
   .studio-v2 .linkbar,.studio-v2 .editor .tabs,.studio-v2 .editor fieldset,.studio-v2 .editor .savebar,.studio-v2 .st-switch{
     -webkit-backdrop-filter:none;backdrop-filter:none}
 }
+
+/* hold to delete: a red fill grows across the button while it is held (see maple-hold-delete.js) */
+.studio-v2 [data-mxs-del],.studio-v2 [data-mxs-catdel],.studio-v2 [data-dkg-del],
+.studio-v2 [data-dkbg-clear],.studio-v2 [data-lyr-clear]{position:relative;overflow:visible;touch-action:manipulation;-webkit-touch-callout:none}
+.studio-v2 .hd-holding{
+  background-image:linear-gradient(to right,color-mix(in srgb,#ef4444 55%,transparent) calc(var(--hd-p,0)*100%),transparent calc(var(--hd-p,0)*100%))!important;
+  border-color:color-mix(in srgb,#ef4444 60%,transparent)!important;color:#ffb4b4!important;
+  transform:scale(.98)!important;
+}
+.studio-v2 .hd-hint{
+  position:absolute;right:0;bottom:calc(100% + 6px);white-space:nowrap;pointer-events:none;
+  font-size:11px;font-weight:600;letter-spacing:.02em;padding:4px 9px;border-radius:999px;
+  background:color-mix(in srgb,var(--panel-solid,#18181c) 92%,transparent);color:var(--text,inherit);
+  border:1px solid var(--sg-edge);box-shadow:0 10px 24px -14px rgba(0,0,0,.6);z-index:5;
+}
+@media (prefers-reduced-motion:reduce){.studio-v2 .hd-holding{transform:none!important}}
