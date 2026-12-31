@@ -1,0 +1,141 @@
+/* ───────── Maple ID · 2027 makeover (glassmorphism) ─────────
+ * Loaded last on every page. Visual only: colours, glass surfaces, type, radius, shadows and states.
+ * No layout, markup or behaviour changes, so every feature works as before.
+ * Uses the same colour variables as the themes (--accent, --bg, --ink, --panel, --line), so all themes and light/dark keep working.
+ * Frost strength follows the owner's Frost setting (--gb, default 14). Reduced-transparency users get solid surfaces. */
+
+:root{
+  --mk-radius-lg:26px;
+  --mk-radius:18px;
+  --mk-radius-sm:12px;
+  --mk-edge:color-mix(in srgb,var(--ink,#fff) 13%,transparent);
+  --mk-edge-soft:color-mix(in srgb,var(--ink,#fff) 8%,transparent);
+  /* glass tint follows the page's own panel colour; pages without one (the marketplace) fall back to white */
+  --mk-glass:color-mix(in srgb,var(--panel-solid,#ffffff) calc(46% + var(--gb,14)*1.2%),transparent);
+  --mk-solid:var(--panel-solid,#ffffff);
+  --mk-fill:linear-gradient(160deg,color-mix(in srgb,var(--ink,#fff) 8%,transparent),color-mix(in srgb,var(--ink,#fff) 2%,transparent));
+  --mk-blur:blur(calc(var(--gb,14)*1px)) saturate(160%);
+  --mk-shine:inset 0 1px 0 color-mix(in srgb,#fff 16%,transparent);
+  --mk-lift:0 28px 60px -32px rgba(0,0,0,.6);
+  --mk-ring:0 0 0 3px color-mix(in srgb,var(--accent,#ff6a3d) 35%,transparent);
+}
+
+/* ---- page: soft light behind the glass ---- */
+html,body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+html.fx-on body,html[data-glass=on] body{background-attachment:fixed}
+html.fx-on body::after{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(40% 32% at 14% 12%,color-mix(in oklab,var(--accent,#ff6a3d) 14%,transparent),transparent 72%),
+    radial-gradient(36% 30% at 92% 84%,color-mix(in oklab,var(--accent-2,#ffb547) 10%,transparent),transparent 72%);
+}
+
+/* ---- headings and body copy ---- */
+h1,h2,h3{letter-spacing:-.02em;text-wrap:balance}
+h1{font-weight:650}
+h2{font-weight:600}
+p{text-wrap:pretty}
+
+/* ---- glass surfaces: header, menus, dock, cards, panels ---- */
+.topbar,#nav-actions,.dock,.sh-menu,.sh-panel,.shell-menu,.tv-pop,.pop,.menu-pop,
+.modal-card,.music-panel,.sheet,.drawer{
+  -webkit-backdrop-filter:var(--mk-blur);backdrop-filter:var(--mk-blur);
+  background:var(--mk-glass)!important;
+  border-color:var(--mk-edge)!important;
+  box-shadow:var(--mk-shine),0 14px 36px -22px rgba(0,0,0,.55);
+}
+.topbar{border-bottom:1px solid var(--mk-edge-soft)}
+/* the bottom dock floats over content, so it gets a denser tint to keep text from showing through */
+.dock{background:color-mix(in srgb,var(--panel-solid,#ffffff) 80%,transparent)!important;-webkit-backdrop-filter:blur(22px) saturate(160%)!important;backdrop-filter:blur(22px) saturate(160%)!important}
+
+.idcard,.panel,.card,.pc-cta,.support,.cta-card{
+  -webkit-backdrop-filter:var(--mk-blur);backdrop-filter:var(--mk-blur);
+  background:var(--mk-fill),var(--mk-glass)!important;
+  border:1px solid var(--mk-edge)!important;
+  border-radius:var(--mk-radius-lg);
+  box-shadow:var(--mk-lift),var(--mk-shine);
+}
+.panel:before{opacity:.22}
+
+.live,.tile,.prod,.specs-box,.stats,.chip,.icon-pill,.lang,.love,.like,
+.reacts button,.actions .btn:not(.btn-accent),.tile-copy,.qty,.bx{
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  background:color-mix(in srgb,var(--ink,#fff) 4.5%,transparent);
+  border:1px solid var(--mk-edge-soft);
+  border-radius:var(--mk-radius);
+  box-shadow:var(--mk-shine);
+  transition:background .25s var(--ease,ease),border-color .25s,transform .25s var(--ease,ease),box-shadow .25s;
+}
+.live:hover,.tile:hover,.prod:hover,.reacts button:hover,.bx:hover{
+  background:color-mix(in srgb,var(--ink,#fff) 8%,transparent);
+  border-color:color-mix(in srgb,var(--accent,#ff6a3d) 45%,transparent);
+  transform:translateY(-2px);
+}
+
+/* ---- buttons ---- */
+.btn{
+  border-radius:999px;
+  font-weight:550;letter-spacing:-.005em;
+  transition:background .2s,transform .2s var(--ease,ease),box-shadow .2s,border-color .2s;
+}
+.btn:not(.btn-accent){
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  background:color-mix(in srgb,var(--ink,#fff) 6%,transparent);
+  border:1px solid var(--mk-edge);
+  box-shadow:var(--mk-shine);
+}
+.btn:not(.btn-accent):hover{background:color-mix(in srgb,var(--ink,#fff) 12%,transparent);transform:translateY(-1px)}
+.btn.btn-accent{
+  background:linear-gradient(135deg,color-mix(in srgb,var(--accent,#ff6a3d) 82%,#fff 18%),var(--accent,#ff6a3d))!important;
+  color:#fff;border:1px solid color-mix(in srgb,#fff 24%,transparent);
+  box-shadow:0 16px 34px -16px var(--accent-glow,rgba(255,106,61,.6)),var(--mk-shine);
+}
+.btn.btn-accent:hover{transform:translateY(-1px);box-shadow:0 20px 40px -16px var(--accent-glow,rgba(255,106,61,.7)),var(--mk-shine)}
+.btn:focus-visible,.tile:focus-visible,a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{
+  outline:none;box-shadow:var(--mk-ring);
+}
+.btn:active,.tile:active{transform:translateY(0) scale(.985)}
+
+/* ---- inputs: frosted fields with a soft accent ring ---- */
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),
+select,textarea{
+  background:color-mix(in srgb,var(--ink,#fff) 4%,transparent);
+  border:1px solid var(--mk-edge);
+  border-radius:var(--mk-radius-sm);
+  transition:border-color .2s,box-shadow .2s,background .2s;
+}
+input:focus,select:focus,textarea:focus{
+  border-color:color-mix(in srgb,var(--accent,#ff6a3d) 60%,transparent);
+  background:color-mix(in srgb,var(--ink,#fff) 7%,transparent);
+  box-shadow:var(--mk-ring);
+}
+
+/* ---- tabs and segmented controls ---- */
+.auth-tabs,.seg,.segmented,.ptabs{
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  background:color-mix(in srgb,var(--ink,#fff) 4%,transparent);
+  border:1px solid var(--mk-edge-soft);border-radius:999px;
+}
+.ptabs{border-radius:0;background:transparent;border:0;border-bottom:1px solid var(--mk-edge-soft)}
+
+/* ---- small type that should read well on glass ---- */
+.section-label,.eyebrow,.hint,.muted,.handle,.tile-no,.stats dt,.support-via{letter-spacing:.04em}
+.bio,.support-desc,.tile-sub{line-height:1.6}
+
+/* ---- status and badges ---- */
+.status{-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+
+/* ---- scrollbars that match the glass ---- */
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink,#fff) 22%,transparent) transparent}
+
+/* ---- motion: keep it gentle, honour the user's setting ---- */
+@media (prefers-reduced-motion:reduce){
+  .live,.tile,.prod,.bx,.btn{transition:none!important;transform:none!important}
+}
+
+/* ---- reduced transparency: solid, no blur ---- */
+@media (prefers-reduced-transparency:reduce){
+  .topbar,#nav-actions,.dock,.modal-card,.music-panel,.idcard,.panel,.card,.live,.tile,.btn{
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  .topbar,#nav-actions,.dock,.modal-card,.music-panel{background:var(--mk-solid)!important}
+}
