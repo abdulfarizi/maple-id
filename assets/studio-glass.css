@@ -1,4 +1,4 @@
-/* ───────── Maple ID · Studio, 2027 glass redesign ─────────
+/* ───────── Maple ID · Studio, 2027 glass redesign (cards, tabs, fields, buttons) ─────────
  * Loaded after the Studio layer (studio-new*.css), only on /studio. Visual only: the same groups, fields,
  * tabs, buttons and preview as before, restyled as frosted glass cards on the makeover's colours.
  * Scoped to .studio-v2 so nothing else on the site changes. */
@@ -77,9 +77,42 @@
   background:var(--sg-fill);border:1px solid var(--sg-edge-soft);border-radius:999px;
 }
 
-/* buttons */
-.studio-v2 .btn{border-radius:999px}
-.studio-v2 .btn-accent{box-shadow:0 14px 30px -14px var(--accent-glow,rgba(255,106,61,.6)),var(--sg-shine)}
+/* buttons: the Studio's buttons, restyled after the button kit (primary, secondary, icon, danger).
+ * Looks only. Every button keeps its existing click behaviour. */
+.studio-v2 .btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:38px;padding:9px 18px;border-radius:999px;
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  background:var(--sg-fill-hi);border:1px solid var(--sg-edge);color:var(--text,inherit);
+  font-weight:550;letter-spacing:-.005em;box-shadow:var(--sg-shine);
+  transition:background .2s,border-color .2s,color .2s,transform .18s cubic-bezier(.22,1,.36,1),box-shadow .2s;
+  cursor:pointer;user-select:none;
+}
+.studio-v2 .btn.btn-sm{min-height:32px;padding:6px 14px;font-size:13px}
+.studio-v2 .btn:hover{background:color-mix(in srgb,var(--ink,#fff) 13%,transparent);border-color:color-mix(in srgb,var(--ink,#fff) 22%,transparent);transform:translateY(-1px)}
+.studio-v2 .btn:active{transform:translateY(0) scale(.97)}
+.studio-v2 .btn:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent,#ff6a3d) 40%,transparent)}
+.studio-v2 .btn:disabled,.studio-v2 .btn[aria-disabled=true]{opacity:.45;cursor:not-allowed;transform:none}
+.studio-v2 .btn i{font-size:.95em;opacity:.9}
+
+/* primary: the accent gradient, used for the main action (save, publish, add) */
+.studio-v2 .btn.btn-accent{
+  background:linear-gradient(135deg,color-mix(in srgb,var(--accent,#ff6a3d) 84%,#fff 16%),var(--accent,#ff6a3d));
+  border:1px solid color-mix(in srgb,#fff 24%,transparent);color:#fff;
+  box-shadow:0 14px 30px -14px var(--accent-glow,rgba(255,106,61,.65)),var(--sg-shine);
+}
+.studio-v2 .btn.btn-accent:hover{background:linear-gradient(135deg,color-mix(in srgb,var(--accent,#ff6a3d) 92%,#fff 8%),var(--accent,#ff6a3d));box-shadow:0 18px 36px -14px var(--accent-glow,rgba(255,106,61,.75)),var(--sg-shine)}
+
+/* icon buttons: round glass discs */
+.studio-v2 .btn.icon{width:36px;height:36px;min-height:0;padding:0;border-radius:50%}
+.studio-v2 .btn.icon.btn-sm{width:30px;height:30px}
+
+/* danger: removing things reads as a warning on hover, never by default */
+.studio-v2 .btn.mxs-del:hover,.studio-v2 .btn.btn-danger:hover{
+  background:color-mix(in srgb,#ef4444 18%,transparent);border-color:color-mix(in srgb,#ef4444 55%,transparent);color:#ff8a8a}
+
+/* buttons inside the save bar and link bar line up on the same baseline */
+.studio-v2 .editor .savebar .btn,.studio-v2 .linkbar-actions .btn{min-height:36px}
 
 @media (prefers-reduced-transparency:reduce){
   .studio-v2 .linkbar,.studio-v2 .editor .tabs,.studio-v2 .editor fieldset,.studio-v2 .editor .savebar,.studio-v2 .st-switch{
