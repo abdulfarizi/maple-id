@@ -1461,7 +1461,18 @@ fn Studio() -> Element {
     let mut draft = use_signal(|| json!({}));
     let mut note = use_signal(String::new);
     let mut tab = use_signal(|| "profile".to_string());
+    let mut view = use_signal(|| "edit".to_string());
     let mut hydrated = use_signal(|| false);
+    let mut qr_open = use_signal(|| false);
+    use_effect(move || {
+        if !qr_open() { return; }
+        let slug = text(&draft(), "slug");
+        spawn(async move {
+            let url = format!("https://m-id.site/{slug}");
+            let script = format!("(async function(){{var box=document.querySelector('.studio-qr'); if(!box||!window.dgQRLib) return ''; var svg=await window.dgQRLib.toString({}, {{margin:1,width:220}}); box.innerHTML=svg; return svg;}})()", serde_json::to_string(&url).unwrap_or_else(|_| "\"\"".into()));
+            let _ = document::eval(&script).await;
+        });
+    });
     use_effect(move || {
         if hydrated() { return; }
         if let Some(p) = (ctx.me)() {
@@ -1477,360 +1488,542 @@ fn Studio() -> Element {
         });
     });
     if (ctx.session)().is_none() {
-        return rsx! { h1 { "Studio" } p { "Log in to edit your card." } Link { to: Route::Login {}, class: "btn", "Log in" } };
+        return rsx! {
+            div { class: "notfound",
+                p { class: "eyebrow", "Studio" }
+                h1 { "Log in to edit your " em { "ID" } }
+                p { class: "lede", "Upload your profile picture and banner, then publish your card." }
+                Link { to: Route::Login {}, class: "btn btn-accent", "Log in or sign up" }
+            }
+        };
     }
     let d = draft();
+    let layout = {
+        let s = text(&d, "layout");
+        if s.is_empty() { "basic".to_string() } else { s }
+    };
     let style = {
         let s = text(&d, "cardStyle");
         if s.is_empty() { "default".to_string() } else { s }
     };
+    let star = layout == "star";
+    let dirty = hydrated() && (ctx.me)().as_ref() != Some(&d);
+    let slug = text(&d, "slug");
+    let email = (ctx.session)().map(|s| s.email).unwrap_or_default();
+    let signed_as = if email.is_empty() { "Signed in".to_string() } else { format!("Signed in as {email}") };
+    let themes = [
+        ("maple", "Maple"), ("flame", "Flame"), ("cyber", "Cyber"), ("emerald", "Emerald"), ("sakura", "Sakura"),
+        ("autumn", "Autumn"), ("sunset", "Sunset"), ("crimson", "Crimson"), ("gold", "Gold"), ("forest", "Forest"),
+        ("ocean", "Ocean"), ("mono", "Mono"), ("midnight", "Midnight"), ("ice", "Ice"), ("matcha", "Matcha"),
+        ("rose", "Rose"), ("lava", "Lava"), ("mint", "Mint"), ("sand", "Sand"), ("lime", "Lime"), ("sky", "Sky"),
+        ("neon", "Neon"), ("coral", "Coral"), ("toxic", "Toxic"), ("ruby", "Ruby"), ("sapphire", "Sapphire"),
+        ("amber", "Amber"), ("storm", "Storm"), ("bubblegum", "Bubblegum"), ("cocoa", "Cocoa"), ("retro", "Retro"),
+        ("tropical", "Tropical"),
+    ];
     rsx! {
-        div { class: "studio",
-        div { class: "linkbar",
-            div { class: "linkbar-url",
-                span { class: "eyebrow", "Your unique link" }
-                span { "m-id.site/" b { "{text(&d, \"slug\")}" } }
-            }
-            div { class: "linkbar-actions",
-                Link { to: Route::Profile { slug: text(&d, "slug") }, class: "btn btn-sm", i { class: "fa-solid fa-eye" } " View" }
-            }
-        }
-        div { class: "studio-grid",
-        form { id: "editor", class: "editor", onsubmit: move |e| e.prevent_default(),
-        nav { class: "tabs", role: "tablist", aria_label: "Editor sections",
-            button { class: if tab()=="profile" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("profile".into()), i { class: "fa-regular fa-user" } " Profile" }
-            button { class: if tab()=="links" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("links".into()), i { class: "fa-solid fa-link" } " Links" }
-            button { class: if tab()=="look" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("look".into()), i { class: "fa-solid fa-palette" } " Look" }
-            button { class: if tab()=="extras" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("extras".into()), i { class: "fa-solid fa-wand-magic-sparkles" } " Extras" }
-            button { class: if tab()=="shop" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("shop".into()), i { class: "fa-solid fa-bag-shopping" } " Shop & support" }
-            button { class: if tab()=="media" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("media".into()), i { class: "fa-solid fa-compact-disc" } " Music & anime" }
-        }
-        div { class: "tab-panel",
-            if tab()=="profile" {
-                fieldset {
-                    legend { "Identity" }
-                    Field { label: "Display name", value: text(&d, "name"), onchange: move |v| set_field(&mut draft, "name", v) }
-                    Field { label: "Tagline", value: text(&d, "role"), onchange: move |v| set_field(&mut draft, "role", v) }
-                    label { class: "field", span { "Bio" } textarea { value: "{text(&d, \"bio\")}", maxlength: "280", oninput: move |e| set_field(&mut draft, "bio", e.value()) } }
-                    Field { label: "Country", value: text(&d, "country"), onchange: move |v| set_field(&mut draft, "country", v) }
-                    Field { label: "City", value: text(&d, "city"), onchange: move |v| set_field(&mut draft, "city", v) }
-                    Field { label: "Status line", value: text(&d, "statusText"), onchange: move |v| set_field(&mut draft, "statusText", v) }
+        div { class: "studio studio-enter", "data-view": "{view}",
+            div { class: "linkbar",
+                div { class: "linkbar-url",
+                    span { class: "eyebrow", "Your unique link" }
+                    a { href: "/{slug}", "m-id.site/" b { "{slug}" } }
                 }
-                fieldset {
-                    legend { "Photos" }
-                    Field { label: "Profile picture URL", value: text(&d, "avatar"), onchange: move |v| set_field(&mut draft, "avatar", v) }
-                    input { r#type: "file", "data-photo": "avatar", accept: "image/jpeg,image/png,image/gif,image/webp", onchange: move |_| {
-                        let token = (ctx.session)().map(|s| s.access_token).unwrap_or_default();
-                        spawn(async move {
-                            let script = format!("(async function(){{var i=document.querySelector('#editor input[data-photo=avatar]');var f=i&&i.files&&i.files[0];if(!f)return '';return await window.__midUpload(f, {}, 'img');}})()", serde_json::to_string(&token).unwrap_or_else(|_| "\"\"".into()));
-                            if let Ok(v) = document::eval(&script).await {
-                                let url = v.as_str().unwrap_or("").to_string();
-                                if !url.is_empty() { set_field(&mut draft, "avatar", url); }
+                div { class: "linkbar-actions",
+                    button { class: "btn btn-sm", r#type: "button", onclick: {
+                        let slug = slug.clone();
+                        move |_| {
+                            let slug = slug.clone();
+                            spawn(async move {
+                                let url = format!("{}/{slug}", "https://m-id.site");
+                                let script = format!("navigator.clipboard.writeText({})", serde_json::to_string(&url).unwrap_or_else(|_| "\"\"".into()));
+                                let _ = document::eval(&script).await;
+                                flash(ctx.toast, "Link copied");
+                            });
+                        }
+                    }, i { class: "fa-solid fa-link" } " Copy" }
+                    button { class: "btn btn-sm", r#type: "button", onclick: move |_| qr_open.set(true), i { class: "fa-solid fa-qrcode" } " QR" }
+                    Link { to: Route::Profile { slug: slug.clone() }, class: "btn btn-sm", i { class: "fa-solid fa-eye" } " View" }
+                }
+            }
+            div { class: "st-switch", role: "tablist",
+                button { class: if view()=="edit" { "on" } else { "" }, r#type: "button", role: "tab", onclick: move |_| view.set("edit".into()), i { class: "fa-solid fa-pen" } " Edit" }
+                button { class: if view()=="preview" { "on" } else { "" }, r#type: "button", role: "tab", onclick: move |_| view.set("preview".into()), i { class: "fa-solid fa-mobile-screen" } " Preview" }
+            }
+            div { class: "studio-grid",
+                form { id: "editor", class: "editor", onsubmit: move |e| e.prevent_default(),
+                    nav { class: "tabs", role: "tablist", aria_label: "Editor sections",
+                        button { class: if tab()=="profile" { "tab active" } else { "tab" }, r#type: "button", role: "tab", "data-tab": "profile", onclick: move |_| tab.set("profile".into()), i { class: "fa-regular fa-user" } " Profile" }
+                        button { class: if tab()=="links" { "tab active" } else { "tab" }, r#type: "button", role: "tab", "data-tab": "links", onclick: move |_| tab.set("links".into()), i { class: "fa-solid fa-link" } " Links" }
+                        button { class: if tab()=="look" { "tab active" } else { "tab" }, r#type: "button", role: "tab", "data-tab": "look", onclick: move |_| tab.set("look".into()), i { class: "fa-solid fa-palette" } " Look" }
+                        button { class: if tab()=="extras" { "tab active" } else { "tab" }, r#type: "button", role: "tab", "data-tab": "extras", onclick: move |_| tab.set("extras".into()), i { class: "fa-solid fa-wand-magic-sparkles" } " Extras" }
+                        button { class: if tab()=="shop" { "tab active" } else { "tab" }, r#type: "button", role: "tab", "data-tab": "shop", onclick: move |_| tab.set("shop".into()), i { class: "fa-solid fa-bag-shopping" } " Shop & support" }
+                        button { class: if tab()=="media" { "tab active" } else { "tab" }, r#type: "button", role: "tab", "data-tab": "media", onclick: move |_| tab.set("media".into()), i { class: "fa-solid fa-compact-disc" } " Music & anime" }
+                    }
+
+                    div { class: "tab-panel", hidden: tab()!="profile",
+                        fieldset {
+                            legend { "Identity" }
+                            Field { label: "Display name", value: text(&d, "name"), onchange: move |v| set_field(&mut draft, "name", v) }
+                            Field { label: "Tagline", value: text(&d, "role"), onchange: move |v| set_field(&mut draft, "role", v) }
+                            div { class: "field",
+                                label { "Bio " small { "{text(&d, \"bio\").chars().count()}/280" } }
+                                textarea { rows: "3", maxlength: "280", placeholder: "A line or two about you", value: "{text(&d, \"bio\")}", oninput: move |e| set_field(&mut draft, "bio", e.value()) }
                             }
-                        });
-                    } }
-                    Field { label: "Banner URL", value: text(&d, "banner"), onchange: move |v| set_field(&mut draft, "banner", v) }
-                }
-                fieldset {
-                    legend { "Contact" }
-                    Field { label: "Phone", value: text(&d, "contactPhone"), onchange: move |v| set_field(&mut draft, "contactPhone", v) }
-                    Field { label: "Email", value: text(&d, "contactEmail"), onchange: move |v| set_field(&mut draft, "contactEmail", v) }
-                }
-                fieldset {
-                    legend { "Community" }
-                    label { class: "toggle",
-                        input { r#type: "checkbox", checked: d.get("listed").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "listed", json!(e.checked())) }
-                        span {}
-                        " Show my card in the creator list"
-                    }
-                }
-                fieldset {
-                    legend { "Online hours" }
-                    Field { label: "From", value: text(&d, "openTime"), onchange: move |v| set_field(&mut draft, "openTime", v) }
-                    Field { label: "Until", value: text(&d, "closeTime"), onchange: move |v| set_field(&mut draft, "closeTime", v) }
-                }
-            }
-            if tab()=="links" {
-                fieldset {
-                    legend { "Socials & channels" }
-                    PairList { label: "Socials", rows: d.get("channels").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "channels", v) }
-                }
-                fieldset {
-                    legend { "Game IDs" }
-                    label { class: "toggle",
-                        input { r#type: "checkbox", checked: d.get("openGame").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "openGame", json!(e.checked())) }
-                        span {}
-                        " Open the game after someone copies an ID"
-                    }
-                    PairList { label: "Games", rows: d.get("gaming").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "gaming", v) }
-                }
-                fieldset {
-                    legend { "Support & donations" }
-                    Field { label: "Donation link", value: text(&d, "donate"), onchange: move |v| set_field(&mut draft, "donate", v) }
-                    Field { label: "Button text", value: text(&d, "donateLabel"), onchange: move |v| set_field(&mut draft, "donateLabel", v) }
-                }
-            }
-            if tab()=="look" {
-                fieldset {
-                    legend { "Card layout" }
-                    div { class: "layout-pick",
-                        for (id, label) in [("basic", "Basic"), ("deck", "Glass slides"), ("star", "Star"), ("builder", "Free canvas")] {
-                            button { class: if text(&d, "layout")==id || (id=="basic" && text(&d, "layout").is_empty()) { "btn btn-accent" } else { "btn" }, r#type: "button", onclick: move |_| set_field(&mut draft, "layout", id.to_string()), "{label}" }
-                        }
-                    }
-                }
-                fieldset {
-                    legend { "Theme" }
-                    div { class: "theme-grid",
-                        for (id, color) in [("flame","#ff6a3d"),("maple","#ff6a3d"),("autumn","#f59e0b"),("sunset","#fb7185"),("crimson","#ef4444"),("gold","#facc15"),("forest","#84cc16"),("ocean","#3b82f6"),("mono","#e5e7eb"),("midnight","#6366f1"),("ice","#22d3ee"),("matcha","#a3b18a"),("rose","#f4a6b7"),("lava","#ff3b00"),("mint","#6ee7b7"),("sand","#d6a76a"),("lime","#c6ff00"),("sky","#38bdf8"),("neon","#ff2bd6"),("coral","#ff7e67"),("toxic","#39ff14"),("ruby","#e11d48"),("sapphire","#2563eb"),("amber","#ffb000"),("storm","#94a3b8"),("bubblegum","#ff77e9"),("cocoa","#c08a5b"),("retro","#ff6ec7"),("tropical","#00d4aa")] {
-                            button { class: if text(&d, "theme")==id { "on" } else { "" }, r#type: "button", style: "background:{color}", onclick: move |_| set_field(&mut draft, "theme", id.to_string()), "{id}" }
-                        }
-                    }
-                    label { class: "toggle",
-                        input { r#type: "checkbox", checked: d.get("bgFx").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "bgFx", json!(e.checked())) }
-                        span {}
-                        " Animated theme background"
-                    }
-                }
-                fieldset {
-                    legend { "Card style" }
-                    div { class: "layout-pick",
-                        for (id, label) in [("default", "Default"), ("outline", "Outline"), ("solid", "Solid"), ("neon", "Neon"), ("bubble", "Bubble"), ("tinted", "Tinted")] {
-                            button { class: if style==id { "btn btn-accent" } else { "btn" }, r#type: "button", onclick: move |_| set_field(&mut draft, "cardStyle", id.to_string()), "{label}" }
-                        }
-                    }
-                    label { class: "toggle",
-                        input { r#type: "checkbox", checked: d.get("liquidGlass").and_then(Value::as_bool) == Some(true), onchange: move |e| set_value(&mut draft, "liquidGlass", json!(e.checked())) }
-                        span {}
-                        " Clear glass look"
-                    }
-                    Field { label: "Frost", value: d.get("glassBlur").map(|v| v.to_string()).unwrap_or_else(|| "14".into()), onchange: move |v: String| set_value(&mut draft, "glassBlur", json!(v.parse::<i64>().unwrap_or(14))) }
-                }
-                fieldset {
-                    legend { "Glass slides background" }
-                    Field { label: "Background", value: if text(&d, "deckBg").is_empty() { "theme".to_string() } else { text(&d, "deckBg") }, onchange: move |v| set_field(&mut draft, "deckBg", v) }
-                    Field { label: "Picture, GIF, or video URL", value: text(&d, "deckBgUrl"), onchange: move |v| set_field(&mut draft, "deckBgUrl", v) }
-                }
-                fieldset {
-                    legend { "Card frame" }
-                    div { class: "layout-pick",
-                        button { class: if text(&d, "frame").is_empty() { "btn btn-accent" } else { "btn" }, r#type: "button", onclick: move |_| set_field(&mut draft, "frame", String::new()), "None" }
-                        for id in ["dragon", "phoenix", "celestial", "tech", "cyber", "reactor", "neon", "kitty", "cloudkitty", "starbunny", "mooncat", "garden"] {
-                            button { class: if text(&d, "frame")==id { "btn btn-accent" } else { "btn" }, r#type: "button", onclick: move |_| set_field(&mut draft, "frame", id.to_string()), "{id}" }
-                        }
-                    }
-                }
-                fieldset {
-                    legend { "Star look" }
-                    Field { label: "Main colour", value: text(&d, "accent"), onchange: move |v| set_field(&mut draft, "accent", v) }
-                    Field { label: "Glow colour", value: text(&d, "accent2"), onchange: move |v| set_field(&mut draft, "accent2", v) }
-                    Field { label: "Card tag", value: text(&d, "cardTag"), onchange: move |v| set_field(&mut draft, "cardTag", v) }
-                    Field { label: "Footer text", value: text(&d, "footerText"), onchange: move |v| set_field(&mut draft, "footerText", v) }
-                    label { class: "field", span { "Profile picture shape" }
-                        select { value: if text(&d, "avatarShape").is_empty() { "circle".to_string() } else { text(&d, "avatarShape") }, onchange: move |e| set_field(&mut draft, "avatarShape", e.value()),
-                            option { value: "circle", "Circle" }
-                            option { value: "rounded", "Rounded square" }
-                            option { value: "square", "Square" }
-                        }
-                    }
-                    label { class: "field", span { "Online badge" }
-                        select { value: if text(&d, "statusMode").is_empty() { "auto".to_string() } else { text(&d, "statusMode") }, onchange: move |e| set_field(&mut draft, "statusMode", e.value()),
-                            option { value: "auto", "Automatic" }
-                            option { value: "online", "Always online" }
-                            option { value: "offline", "Always offline" }
-                            option { value: "hidden", "Hide it" }
-                        }
-                    }
-                    label { class: "field", span { "Avatar decoration" }
-                        select { value: text(&d, "avatarDeco"), onchange: move |e| set_field(&mut draft, "avatarDeco", e.value()),
-                            option { value: "", "None" }
-                            for id in ["neon", "holo", "dots", "sparkle", "ears", "halo", "wreath", "glitch"] {
-                                option { value: "{id}", "{id}" }
+                            div { class: "two",
+                                Field { label: "Country", value: text(&d, "country"), onchange: move |v| set_field(&mut draft, "country", v) }
+                                Field { label: "City", value: text(&d, "city"), onchange: move |v| set_field(&mut draft, "city", v) }
                             }
                         }
-                    }
-                }
-            }
-            if tab()=="extras" {
-                fieldset {
-                    legend { "Sounds" }
-                    label { class: "toggle",
-                        input { r#type: "checkbox", checked: d.get("sfx").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "sfx", json!(e.checked())) }
-                        span {}
-                        " Card sounds"
-                    }
-                }
-                fieldset {
-                    legend { "Card features" }
-                    for (key, label) in [("showLove","Show the love button"),("showVisits","Show visit counter"),("showTime","Show my local time"),("showReactions","Show reaction buttons"),("showCta","Show Create your own button"),("intro","Star zoom intro when the card opens"),("confetti","Star burst after the intro"),("grid","Background grid")] {
-                        label { class: "toggle",
-                            input { r#type: "checkbox", checked: d.get(key).and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, key, json!(e.checked())) }
-                            span {}
-                            "{label}"
+                        fieldset {
+                            legend { "Photos" }
+                            div { class: "field media-field",
+                                label { "Profile picture" }
+                                label { class: "media-drop", r#for: "avatar-file",
+                                    i { class: "fa-solid fa-cloud-arrow-up", "aria-hidden": "true" }
+                                    strong { "Drop an image or choose a file" }
+                                    span { "JPG, PNG, GIF or WebP · up to 3 MB" }
+                                    input { id: "avatar-file", class: "media-file", r#type: "file", "data-photo": "avatar", accept: "image/jpeg,image/png,image/gif,image/webp", onchange: move |_| {
+                                        let token = (ctx.session)().map(|s| s.access_token).unwrap_or_default();
+                                        spawn(async move {
+                                            let script = format!("(async function(){{var i=document.querySelector('#editor input[data-photo=avatar]');var f=i&&i.files&&i.files[0];if(!f)return '';return await window.__midUpload(f, {}, 'img');}})()", serde_json::to_string(&token).unwrap_or_else(|_| "\"\"".into()));
+                                            if let Ok(v) = document::eval(&script).await {
+                                                let url = v.as_str().unwrap_or("").to_string();
+                                                if !url.is_empty() { set_field(&mut draft, "avatar", url); }
+                                            }
+                                        });
+                                    } }
+                                }
+                                label { r#for: "avatar-url", "Or paste an image URL" }
+                                input { id: "avatar-url", r#type: "url", placeholder: "https://…/me.jpg", value: "{text(&d, \"avatar\")}", oninput: move |e| set_field(&mut draft, "avatar", e.value()) }
+                            }
+                            div { class: "field media-field",
+                                label { "Banner" }
+                                label { class: "media-drop", r#for: "banner-file",
+                                    i { class: "fa-solid fa-cloud-arrow-up", "aria-hidden": "true" }
+                                    strong { "Drop an image or choose a file" }
+                                    span { "JPG, PNG, GIF or WebP · up to 3 MB" }
+                                    input { id: "banner-file", class: "media-file", r#type: "file", "data-photo": "banner", accept: "image/jpeg,image/png,image/gif,image/webp", onchange: move |_| {
+                                        let token = (ctx.session)().map(|s| s.access_token).unwrap_or_default();
+                                        spawn(async move {
+                                            let script = format!("(async function(){{var i=document.querySelector('#editor input[data-photo=banner]');var f=i&&i.files&&i.files[0];if(!f)return '';return await window.__midUpload(f, {}, 'img');}})()", serde_json::to_string(&token).unwrap_or_else(|_| "\"\"".into()));
+                                            if let Ok(v) = document::eval(&script).await {
+                                                let url = v.as_str().unwrap_or("").to_string();
+                                                if !url.is_empty() { set_field(&mut draft, "banner", url); }
+                                            }
+                                        });
+                                    } }
+                                }
+                                label { r#for: "banner-url", "Or paste an image or video URL" }
+                                input { id: "banner-url", r#type: "url", placeholder: "https://…/banner.mp4", value: "{text(&d, \"banner\")}", oninput: move |e| set_field(&mut draft, "banner", e.value()) }
+                            }
+                        }
+                        fieldset {
+                            legend { "Contact " small { "optional" } }
+                            div { class: "two",
+                                div { class: "field", label { "Phone" } input { r#type: "tel", maxlength: "30", placeholder: "+60 12-345 6789", value: "{text(&d, \"contactPhone\")}", oninput: move |e| set_field(&mut draft, "contactPhone", e.value()) } }
+                                div { class: "field", label { "Email" } input { r#type: "email", maxlength: "190", placeholder: "you@example.com", value: "{text(&d, \"contactEmail\")}", oninput: move |e| set_field(&mut draft, "contactEmail", e.value()) } }
+                            }
+                            p { class: "hint", "Added to the file people download with “Save contact” (Star layout). Anyone who opens your card can see it, so leave these empty to keep them private." }
+                        }
+                        fieldset {
+                            legend { "Community" }
+                            label { class: "toggle",
+                                input { r#type: "checkbox", checked: d.get("listed").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "listed", json!(e.checked())) }
+                                span {}
+                                " Show my card in the creator list on the homepage"
+                            }
+                            p { class: "hint", "People can find you by name or link and you can appear on the Most visited / Most loved list. Your card always stays open by its link." }
+                        }
+                        fieldset {
+                            legend { "Online hours" }
+                            div { class: "two",
+                                div { class: "field", label { "From" } input { r#type: "time", value: "{text(&d, \"openTime\")}", oninput: move |e| set_field(&mut draft, "openTime", e.value()) } }
+                                div { class: "field", label { "Until" } input { r#type: "time", value: "{text(&d, \"closeTime\")}", oninput: move |e| set_field(&mut draft, "closeTime", e.value()) } }
+                            }
+                            p { class: "hint", "Visitors see Online / Offline based on your time zone. Late-night ranges like 20:00–02:00 work. Same start and end = always online." }
                         }
                     }
-                }
-                fieldset {
-                    legend { "Badge display" }
-                    label { class: "toggle",
-                        input { r#type: "radio", name: "badgeMode", checked: text(&d, "badgeMode") != "cycle", onchange: move |_| set_field(&mut draft, "badgeMode", "all".into()) }
-                        span {}
-                        " All at once, side by side"
+
+                    div { class: "tab-panel", hidden: tab()!="links",
+                        p { class: "hint panel-hint", "Add your socials and game IDs. Anything starting with https:// opens as a link." }
+                        fieldset {
+                            legend { "Socials & channels" }
+                            PairList { label: "Socials", rows: d.get("channels").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "channels", v) }
+                        }
+                        fieldset {
+                            legend { "Game IDs" }
+                            label { class: "toggle",
+                                input { r#type: "checkbox", checked: d.get("openGame").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "openGame", json!(e.checked())) }
+                                span {}
+                                " Open the game after someone copies an ID (phones only)"
+                            }
+                            p { class: "hint", "Roblox and Minecraft open straight away. For other games the store page opens, where one tap on Open starts the game." }
+                            PairList { label: "Games", rows: d.get("gaming").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "gaming", v) }
+                        }
                     }
-                    label { class: "toggle",
-                        input { r#type: "radio", name: "badgeMode", checked: text(&d, "badgeMode") == "cycle", onchange: move |_| set_field(&mut draft, "badgeMode", "cycle".into()) }
-                        span {}
-                        " One by one"
-                    }
-                    Field { label: "Seconds between badges", value: d.get("badgeSpeed").map(|v| v.to_string()).unwrap_or_else(|| "2.6".into()), onchange: move |v: String| set_value(&mut draft, "badgeSpeed", json!(v.parse::<f64>().unwrap_or(2.6))) }
-                }
-                fieldset {
-                    legend { "Visitor controls" }
-                    label { class: "toggle",
-                        input { r#type: "checkbox", checked: d.get("themeSwitch").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "themeSwitch", json!(e.checked())) }
-                        span {}
-                        " Let visitors switch theme"
-                    }
-                    label { class: "toggle",
-                        input { r#type: "checkbox", checked: d.get("langSwitch").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "langSwitch", json!(e.checked())) }
-                        span {}
-                        " Show the language selector"
-                    }
-                }
-            }
-            if tab()=="shop" {
-                fieldset {
-                    legend { "Seller shop" }
-                    label { class: "toggle",
-                        input { r#type: "checkbox", checked: d.get("shopEnabled").and_then(Value::as_bool)==Some(true), onchange: move |e| set_value(&mut draft, "shopEnabled", json!(e.checked())) }
-                        span {}
-                        " Show my shop on my card"
-                    }
-                    Field { label: "Shop name", value: text(&d, "shopTitle"), onchange: move |v| set_field(&mut draft, "shopTitle", v) }
-                    Field { label: "Currency", value: text(&d, "currency"), onchange: move |v| set_field(&mut draft, "currency", v) }
-                    Field { label: "Seller WhatsApp", value: text(&d, "shopWhatsApp"), onchange: move |v| set_field(&mut draft, "shopWhatsApp", v) }
-                    Field { label: "Note for buyers", value: text(&d, "shopNote"), onchange: move |v| set_field(&mut draft, "shopNote", v) }
-                    ShopEditor { items: d.get("products").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "products", v) }
-                }
-                fieldset {
-                    legend { "Support & donations" }
-                    Field { label: "Donation link or SociaBuzz username", value: if text(&d, "donate").is_empty() { text(&d, "sociabuzz") } else { text(&d, "donate") }, onchange: move |v| set_field(&mut draft, "donate", v) }
-                    Field { label: "Button text", value: text(&d, "donateLabel"), onchange: move |v| set_field(&mut draft, "donateLabel", v) }
-                    Field { label: "SociaBuzz username", value: text(&d, "sociabuzz"), onchange: move |v: String| { set_field(&mut draft, "sociabuzz", v.clone()); set_value(&mut draft, "sociabuzzEnabled", json!(!v.trim().is_empty())); } }
-                }
-                fieldset {
-                    legend { "Pay by QR" }
-                    div { class: "pay-block", "data-pay-editor": "",
-                        "data-enabled": if d.get("payEnabled").and_then(Value::as_bool)==Some(true) { "1" } else { "" },
-                        "data-amount": if d.get("payAmount").and_then(Value::as_bool)==Some(true) { "1" } else { "" },
-                        "data-qr": "{text(&d, \"payQr\")}",
-                        "data-fg": "{text(&d, \"payFg\")}",
-                        "data-bg": "{text(&d, \"payBg\")}",
-                        "data-dots": if text(&d, "payDots").is_empty() { "rounded".to_string() } else { text(&d, "payDots") },
-                        "data-icon": if text(&d, "payIcon").is_empty() { "star".to_string() } else { text(&d, "payIcon") },
-                    }
-                }
-            }
-            if tab()=="media" {
-                fieldset {
-                    legend { "Bottom music player" }
-                    label { class: "toggle",
-                        input { r#type: "checkbox", checked: d.get("music").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "music", json!(e.checked())) }
-                        span {}
-                        " Show the music player"
-                    }
-                    Field { label: "Featured track", value: text(&d, "spotify"), onchange: move |v| set_field(&mut draft, "spotify", v) }
-                    label { class: "toggle",
-                        input { r#type: "checkbox", checked: d.get("musicAuto").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "musicAuto", json!(e.checked())) }
-                        span {}
-                        " Start the song automatically"
-                    }
-                    label { class: "toggle",
-                        input { r#type: "checkbox", checked: d.get("lyrics").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "lyrics", json!(e.checked())) }
-                        span {}
-                        " Show lyrics"
-                    }
-                }
-                fieldset {
-                    legend { "Music I like" }
-                    Field { label: "Section title", value: text(&d, "musicTitle"), onchange: move |v| set_field(&mut draft, "musicTitle", v) }
-                    MusicEditor { items: d.get("musicLikes").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "musicLikes", v) }
-                }
-                fieldset {
-                    legend { "Anime" }
-                    label { class: "toggle",
-                        input { r#type: "checkbox", checked: d.get("animeOn").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "animeOn", json!(e.checked())) }
-                        span {}
-                        " Show my Anime section"
-                    }
-                    Field { label: "Section title", value: text(&d, "animeTitle"), onchange: move |v| set_field(&mut draft, "animeTitle", v) }
-                    AnimeEditor { items: d.get("anime").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "anime", v) }
-                }
-            }
-            p { class: "err", "{note}" }
-            div { class: "savebar",
-                span { class: "save-state", "Publish your card" }
-                button { class: "btn btn-accent", r#type: "button", onclick: move |_| {
-                    let api = (ctx.api)();
-                    let s = (ctx.session)();
-                    let mut body = draft();
-                    spawn(async move {
-                        if let Ok(v) = document::eval("(function(){var r=document.querySelector('[data-pay-editor]');if(!r)return '';var g=function(n){var e=r.querySelector('[name=\"'+n+'\"]');return e?(e.type==='checkbox'?e.checked:e.value):''};return JSON.stringify({payEnabled:!!g('payEnabled'),payAmount:!!(r.querySelector('[data-mp-amt]')&&r.querySelector('[data-mp-amt]').checked),payQr:g('payQr'),payFg:g('payFg'),payBg:g('payBg'),payDots:g('payDots')||'rounded',payIcon:g('payIcon')||'star'})})()").await {
-                            if let Ok(pay) = serde_json::from_str::<Value>(v.as_str().unwrap_or("")) {
-                                if let Some(obj) = body.as_object_mut() {
-                                    if let Some(pay) = pay.as_object() {
-                                        for (k, val) in pay { obj.insert(k.clone(), val.clone()); }
-                                    }
+
+                    div { class: "tab-panel", hidden: tab()!="look",
+                        fieldset {
+                            legend { "Card layout" }
+                            div { class: "layout-pick",
+                                label { class: "layout-opt",
+                                    input { r#type: "radio", name: "layout", checked: layout=="basic", onchange: move |_| set_field(&mut draft, "layout", "basic".into()) }
+                                    span { b { "Basic" } small { "Clean and simple card" } }
+                                }
+                                label { class: "layout-opt",
+                                    input { r#type: "radio", name: "layout", checked: layout=="deck", onchange: move |_| set_field(&mut draft, "layout", "deck".into()) }
+                                    span { b { "Glass slides" } small { "One section on screen at a time, with a dot slider" } }
+                                }
+                                label { class: "layout-opt",
+                                    input { r#type: "radio", name: "layout", checked: layout=="star", onchange: move |_| set_field(&mut draft, "layout", "star".into()) }
+                                    span { b { "Star" } small { "Star intro, gear list, sounds and lots of options" } }
+                                }
+                                label { class: "layout-opt",
+                                    input { r#type: "radio", name: "layout", checked: layout=="builder", onchange: move |_| set_field(&mut draft, "layout", "builder".into()) }
+                                    span { b { "Free canvas" } small { "Drag and drop text, photos, buttons and shapes" } }
+                                }
+                            }
+                            p { class: "hint", "You can switch any time. The preview updates with your card." }
+                        }
+                        fieldset {
+                            legend { "Card frame" }
+                            p { class: "hint", "A living frame around your card. Pick one and watch the preview." }
+                            div { class: "layout-pick",
+                                button { class: if text(&d, "frame").is_empty() { "btn btn-accent" } else { "btn" }, r#type: "button", onclick: move |_| set_field(&mut draft, "frame", String::new()), "None" }
+                                for id in ["dragon", "phoenix", "celestial", "tech", "cyber", "reactor", "neon", "kitty", "cloudkitty", "starbunny", "mooncat", "garden"] {
+                                    button { class: if text(&d, "frame")==id { "btn btn-accent" } else { "btn" }, r#type: "button", onclick: move |_| set_field(&mut draft, "frame", id.to_string()), "{id}" }
                                 }
                             }
                         }
-                        match api.put("/api/me", s.as_ref(), body).await {
-                            Ok(v) => {
-                                let slug = v.get("profile").and_then(|p| p.get("slug")).and_then(Value::as_str).unwrap_or("").to_string();
-                                ctx.me.set(v.get("profile").cloned());
-                                note.set("Published.".into());
-                                flash(ctx.toast, "Published");
-                                if !slug.is_empty() {
-                                    let _ = document::eval(&format!("location.assign('/{slug}')")).await;
-                                }
-                            }
-                            Err(e) => {
-                                note.set(e.message.clone());
-                                flash(ctx.toast, e.message);
-                            }
+                        fieldset { hidden: layout!="deck",
+                            legend { "Glass slides background" }
+                            p { class: "hint", "Keep the theme background, use your banner, or paste a picture, GIF, or video URL." }
+                            Field { label: "Background", value: if text(&d, "deckBg").is_empty() { "theme".to_string() } else { text(&d, "deckBg") }, onchange: move |v| set_field(&mut draft, "deckBg", v) }
+                            Field { label: "Picture, GIF, or video URL", value: text(&d, "deckBgUrl"), onchange: move |v| set_field(&mut draft, "deckBgUrl", v) }
                         }
-                    });
-                }, "Publish" }
-                Link { to: Route::Builder {}, class: "btn ghost", "Open builder" }
-            }
-        }
-        }
-        aside { class: "preview",
-            p { class: "eyebrow", "Live preview" }
-            div { id: "preview",
-                div { class: "preview-inner", "data-theme": "{text(&d, \"theme\")}", "data-cstyle": "{style}",
-                    div { class: "card-page",
-                        article { class: "idcard", "data-theme": "{text(&d, \"theme\")}", "data-frame": "{text(&d, \"frame\")}",
-                            div { class: "idcard-banner",
-                                if !text(&d, "banner").is_empty() { img { src: "{text(&d, \"banner\")}", alt: "" } }
-                                div { class: "foil" }
-                            }
-                            div { class: "idcard-body",
-                                div { class: "idcard-head",
-                                    div { class: "avatar",
-                                        div { class: "avatar-inner",
-                                            if text(&d, "avatar").is_empty() { span { "{text(&d, \"name\").chars().next().unwrap_or('M')}" } } else { img { src: "{text(&d, \"avatar\")}", alt: "" } }
+                        fieldset { hidden: layout!="builder",
+                            legend { "Free canvas" }
+                            p { class: "hint", "Build your card like a blank page. Drag elements anywhere, resize them, change colours and fonts." }
+                            Link { to: Route::Builder {}, class: "btn btn-accent", i { class: "fa-solid fa-wand-magic-sparkles" } " Open page builder" }
+                        }
+                        fieldset {
+                            legend { "Theme" }
+                            div { class: "field",
+                                label { "Theme" }
+                                div { class: "swatches",
+                                    for (id, label) in themes {
+                                        label { class: "swatch", "data-theme": "{id}",
+                                            input { r#type: "radio", name: "theme", checked: text(&d, "theme")==id || (id=="flame" && text(&d, "theme").is_empty()), onchange: move |_| {
+                                                set_field(&mut draft, "theme", id.to_string());
+                                                spawn(async move {
+                                                    let _ = document::eval(&format!("document.documentElement.setAttribute('data-theme','{id}')")).await;
+                                                });
+                                            } }
+                                            span {}
+                                            "{label}"
                                         }
                                     }
-                                    div { class: "who",
-                                        h1 { "{text(&d, \"name\")}" }
-                                        p { "{text(&d, \"role\")}" }
+                                }
+                            }
+                            label { class: "toggle",
+                                input { r#type: "checkbox", checked: d.get("bgFx").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "bgFx", json!(e.checked())) }
+                                span {}
+                                " Animated theme background"
+                            }
+                            p { class: "hint", "Each theme has its own moving background and big shape behind the card." }
+                            div { class: "field",
+                                label { "Card style" }
+                                div { class: "swatches",
+                                    for (id, label) in [("default", "Default"), ("outline", "Outline"), ("solid", "Solid"), ("neon", "Neon"), ("bubble", "Bubble"), ("tinted", "Tinted")] {
+                                        label { class: "swatch",
+                                            input { r#type: "radio", name: "cardStyle", checked: style==id, onchange: move |_| set_field(&mut draft, "cardStyle", id.to_string()) }
+                                            span {}
+                                            "{label}"
+                                        }
                                     }
                                 }
-                                p { class: "bio", "{text(&d, \"bio\")}" }
-                                dl { class: "facts",
-                                    div { dt { "Based in" } dd { "{text(&d, \"city\")}" } }
-                                    div { dt { "Their time" } dd { "{text(&d, \"timezone\").replace('_', \" \")}" } }
+                            }
+                            label { class: "toggle",
+                                input { r#type: "checkbox", checked: d.get("liquidGlass").and_then(Value::as_bool) == Some(true), onchange: move |e| set_value(&mut draft, "liquidGlass", json!(e.checked())) }
+                                span {}
+                                " Clear glass look"
+                            }
+                            p { class: "hint", "Soft see-through panels, clean like the home page. Off by default." }
+                            div { class: "field frost",
+                                label { "Frost " small { "how frosted the glass is (0 = clear, 40 = very frosted)" } }
+                                div { class: "frost-row",
+                                    input { r#type: "range", min: "0", max: "40", step: "1", value: "{d.get(\"glassBlur\").and_then(Value::as_i64).unwrap_or(14)}", oninput: move |e| set_value(&mut draft, "glassBlur", json!(e.value().parse::<i64>().unwrap_or(14))) }
+                                    output { "{d.get(\"glassBlur\").and_then(Value::as_i64).unwrap_or(14)}" }
+                                }
+                            }
+                        }
+                        fieldset { hidden: !star,
+                            legend { "Star look" }
+                            div { class: "two",
+                                div { class: "field", label { "Main colour" } input { r#type: "color", value: if text(&d, "accent").is_empty() { "#ff6a3d".to_string() } else { text(&d, "accent") }, oninput: move |e| set_field(&mut draft, "accent", e.value()) } }
+                                div { class: "field", label { "Glow colour" } input { r#type: "color", value: if text(&d, "accent2").is_empty() { "#ffb067".to_string() } else { text(&d, "accent2") }, oninput: move |e| set_field(&mut draft, "accent2", e.value()) } }
+                            }
+                            Field { label: "Card tag", value: text(&d, "cardTag"), onchange: move |v| set_field(&mut draft, "cardTag", v) }
+                            Field { label: "Status line", value: text(&d, "statusText"), onchange: move |v| set_field(&mut draft, "statusText", v) }
+                            div { class: "field",
+                                label { "Online badge" }
+                                select { value: if text(&d, "statusMode").is_empty() { "auto".to_string() } else { text(&d, "statusMode") }, onchange: move |e| set_field(&mut draft, "statusMode", e.value()),
+                                    option { value: "auto", "Automatic (from my online hours)" }
+                                    option { value: "online", "Always online" }
+                                    option { value: "offline", "Always offline" }
+                                    option { value: "hidden", "Hide it" }
+                                }
+                            }
+                            Field { label: "Footer text", value: text(&d, "footerText"), onchange: move |v| set_field(&mut draft, "footerText", v) }
+                            div { class: "field",
+                                label { "Profile picture shape" }
+                                select { value: if text(&d, "avatarShape").is_empty() { "circle".to_string() } else { text(&d, "avatarShape") }, onchange: move |e| set_field(&mut draft, "avatarShape", e.value()),
+                                    option { value: "circle", "Circle" }
+                                    option { value: "rounded", "Rounded square" }
+                                    option { value: "square", "Square" }
+                                }
+                            }
+                            div { class: "field",
+                                label { "Avatar decoration" }
+                                select { value: text(&d, "avatarDeco"), onchange: move |e| set_field(&mut draft, "avatarDeco", e.value()),
+                                    option { value: "", "None" }
+                                    for id in ["neon", "holo", "dots", "sparkle", "ears", "halo", "wreath", "glitch"] {
+                                        option { value: "{id}", "{id}" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    div { class: "tab-panel", hidden: tab()!="extras",
+                        div { class: "note-card", hidden: star,
+                            b { "These are Star layout options" }
+                            p { "Music, the star intro, sounds and more belong to the Star layout. Switch to it to unlock them." }
+                            button { class: "btn btn-sm", r#type: "button", onclick: move |_| { set_field(&mut draft, "layout", "star".into()); tab.set("look".into()); }, i { class: "fa-solid fa-star" } " Switch to Star layout" }
+                        }
+                        fieldset { hidden: !star,
+                            legend { "Sounds" }
+                            label { class: "toggle",
+                                input { r#type: "checkbox", checked: d.get("sfx").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "sfx", json!(e.checked())) }
+                                span {}
+                                " Card sounds (visitors can turn them off from the View menu in the header)"
+                            }
+                            p { class: "hint", "Music now lives in the bottom player. Set it up in the Music & anime tab." }
+                        }
+                        fieldset { hidden: !star,
+                            legend { "Card features" }
+                            for (key, label) in [("showLove","Show the love button"),("showVisits","Show visit counter"),("showTime","Show my local time"),("showReactions","Show reaction buttons"),("showCta","Show “Create your own” button"),("intro","Star zoom intro when the card opens"),("confetti","Star burst after the intro"),("grid","Background grid")] {
+                                label { class: "toggle",
+                                    input { r#type: "checkbox", checked: d.get(key).and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, key, json!(e.checked())) }
+                                    span {}
+                                    "{label}"
+                                }
+                            }
+                        }
+                        fieldset {
+                            legend { "Badge display" }
+                            label { class: "toggle",
+                                input { r#type: "radio", name: "badgeMode", checked: text(&d, "badgeMode") != "cycle", onchange: move |_| set_field(&mut draft, "badgeMode", "all".into()) }
+                                span {}
+                                " All at once, side by side"
+                            }
+                            label { class: "toggle",
+                                input { r#type: "radio", name: "badgeMode", checked: text(&d, "badgeMode") == "cycle", onchange: move |_| set_field(&mut draft, "badgeMode", "cycle".into()) }
+                                span {}
+                                " One by one"
+                            }
+                            Field { label: "Seconds between badges", value: d.get("badgeSpeed").map(|v| v.to_string()).unwrap_or_else(|| "2.6".into()), onchange: move |v: String| set_value(&mut draft, "badgeSpeed", json!(v.parse::<f64>().unwrap_or(2.6))) }
+                        }
+                    }
+
+                    div { class: "tab-panel", hidden: tab()!="shop",
+                        fieldset { id: "shop-options",
+                            legend { "Seller shop" }
+                            label { class: "toggle",
+                                input { r#type: "checkbox", checked: d.get("shopEnabled").and_then(Value::as_bool)==Some(true), onchange: move |e| set_value(&mut draft, "shopEnabled", json!(e.checked())) }
+                                span {}
+                                " Show my shop on my card"
+                            }
+                            div { class: "two",
+                                Field { label: "Shop name", value: text(&d, "shopTitle"), onchange: move |v| set_field(&mut draft, "shopTitle", v) }
+                                div { class: "field",
+                                    label { "Currency" }
+                                    select { value: if text(&d, "currency").is_empty() { "auto".to_string() } else { text(&d, "currency") }, onchange: move |e| set_field(&mut draft, "currency", e.value()),
+                                        option { value: "auto", "Automatic (from my country)" }
+                                        option { value: "MYR", "RM · Malaysian Ringgit" }
+                                        option { value: "SGD", "S$ · Singapore Dollar" }
+                                        option { value: "IDR", "Rp · Indonesian Rupiah" }
+                                        option { value: "BND", "B$ · Brunei Dollar" }
+                                        option { value: "PHP", "₱ · Philippine Peso" }
+                                        option { value: "THB", "฿ · Thai Baht" }
+                                        option { value: "USD", "$ · US Dollar" }
+                                    }
+                                }
+                            }
+                            Field { label: "Seller WhatsApp", value: text(&d, "shopWhatsApp"), onchange: move |v| set_field(&mut draft, "shopWhatsApp", v) }
+                            Field { label: "Note for buyers", value: text(&d, "shopNote"), onchange: move |v| set_field(&mut draft, "shopNote", v) }
+                            ShopEditor { items: d.get("products").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "products", v) }
+                            div { class: "pay-block", "data-pay-editor": "",
+                                "data-enabled": if d.get("payEnabled").and_then(Value::as_bool)==Some(true) { "1" } else { "" },
+                                "data-amount": if d.get("payAmount").and_then(Value::as_bool)==Some(true) { "1" } else { "" },
+                                "data-qr": "{text(&d, \"payQr\")}",
+                                "data-fg": "{text(&d, \"payFg\")}",
+                                "data-bg": "{text(&d, \"payBg\")}",
+                                "data-dots": if text(&d, "payDots").is_empty() { "rounded".to_string() } else { text(&d, "payDots") },
+                                "data-icon": if text(&d, "payIcon").is_empty() { "star".to_string() } else { text(&d, "payIcon") },
+                            }
+                        }
+                        fieldset {
+                            legend { "Support & donations" }
+                            Field { label: "Donation link or SociaBuzz username", value: if text(&d, "donate").is_empty() { text(&d, "sociabuzz") } else { text(&d, "donate") }, onchange: move |v| set_field(&mut draft, "donate", v) }
+                            Field { label: "Button text", value: text(&d, "donateLabel"), onchange: move |v| set_field(&mut draft, "donateLabel", v) }
+                            Field { label: "SociaBuzz username", value: text(&d, "sociabuzz"), onchange: move |v: String| { set_field(&mut draft, "sociabuzz", v.clone()); set_value(&mut draft, "sociabuzzEnabled", json!(!v.trim().is_empty())); } }
+                            p { class: "hint", "Works with SociaBuzz, Saweria, Trakteer, Ko-fi, PayPal.me or any link. Leave empty to hide it." }
+                        }
+                    }
+
+                    div { class: "tab-panel", hidden: tab()!="media",
+                        fieldset {
+                            legend { "Bottom music player" }
+                            label { class: "toggle",
+                                input { r#type: "checkbox", checked: d.get("music").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "music", json!(e.checked())) }
+                                span {}
+                                " Show the music player at the bottom of my profile"
+                            }
+                            Field { label: "Featured track", value: text(&d, "spotify"), onchange: move |v| set_field(&mut draft, "spotify", v) }
+                            label { class: "toggle",
+                                input { r#type: "checkbox", checked: d.get("musicAuto").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "musicAuto", json!(e.checked())) }
+                                span {}
+                                " Show the full mini-player when my profile opens"
+                            }
+                            label { class: "toggle",
+                                input { r#type: "checkbox", checked: d.get("lyrics").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "lyrics", json!(e.checked())) }
+                                span {}
+                                " Show lyrics, when available"
+                            }
+                        }
+                        fieldset {
+                            legend { "Music I like" }
+                            label { class: "toggle",
+                                input { r#type: "checkbox", checked: d.get("musicOn").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "musicOn", json!(e.checked())) }
+                                span {}
+                                " Show my Music I like collection"
+                            }
+                            Field { label: "Section title", value: text(&d, "musicTitle"), onchange: move |v| set_field(&mut draft, "musicTitle", v) }
+                            MusicEditor { items: d.get("musicLikes").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "musicLikes", v) }
+                        }
+                        fieldset {
+                            legend { "Anime" }
+                            label { class: "toggle",
+                                input { r#type: "checkbox", checked: d.get("animeOn").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "animeOn", json!(e.checked())) }
+                                span {}
+                                " Show my Anime section"
+                            }
+                            Field { label: "Section title", value: text(&d, "animeTitle"), onchange: move |v| set_field(&mut draft, "animeTitle", v) }
+                            AnimeEditor { items: d.get("anime").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "anime", v) }
+                        }
+                        fieldset {
+                            legend { "Visitor controls" }
+                            label { class: "toggle",
+                                input { r#type: "checkbox", checked: d.get("themeSwitch").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "themeSwitch", json!(e.checked())) }
+                                span {}
+                                " Let visitors switch theme"
+                            }
+                            label { class: "toggle",
+                                input { r#type: "checkbox", checked: d.get("langSwitch").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "langSwitch", json!(e.checked())) }
+                                span {}
+                                " Show the language selector (Star layout)"
+                            }
+                        }
+                    }
+
+                    p { class: "err", "{note}" }
+                    div { class: "savebar",
+                        span { class: if dirty { "save-state dirty" } else { "save-state" }, if dirty { "Unpublished changes" } else { "All changes published" } }
+                        button { class: "btn btn-sm", r#type: "button", id: "discard-btn", onclick: move |_| {
+                            if let Some(p) = (ctx.me)() {
+                                let theme = text(&p, "theme");
+                                draft.set(p);
+                                spawn(async move {
+                                    let theme = if theme.is_empty() { "flame".to_string() } else { theme };
+                                    let _ = document::eval(&format!("document.documentElement.setAttribute('data-theme','{theme}')")).await;
+                                });
+                            }
+                            note.set(String::new());
+                        }, "Discard" }
+                        button { class: "btn btn-accent", r#type: "button", id: "save-btn", onclick: move |_| {
+                            let api = (ctx.api)();
+                            let s = (ctx.session)();
+                            let mut body = draft();
+                            spawn(async move {
+                                if let Ok(v) = document::eval("(function(){var r=document.querySelector('[data-pay-editor]');if(!r)return '';var g=function(n){var e=r.querySelector('[name=\"'+n+'\"]');return e?(e.type==='checkbox'?e.checked:e.value):''};return JSON.stringify({payEnabled:!!g('payEnabled'),payAmount:!!(r.querySelector('[data-mp-amt]')&&r.querySelector('[data-mp-amt]').checked),payQr:g('payQr'),payFg:g('payFg'),payBg:g('payBg'),payDots:g('payDots')||'rounded',payIcon:g('payIcon')||'star'})})()").await {
+                                    if let Ok(pay) = serde_json::from_str::<Value>(v.as_str().unwrap_or("")) {
+                                        if let Some(obj) = body.as_object_mut() {
+                                            if let Some(pay) = pay.as_object() {
+                                                for (k, val) in pay { obj.insert(k.clone(), val.clone()); }
+                                            }
+                                        }
+                                    }
+                                }
+                                match api.put("/api/me", s.as_ref(), body).await {
+                                    Ok(v) => {
+                                        let slug = v.get("profile").and_then(|p| p.get("slug")).and_then(Value::as_str).unwrap_or("").to_string();
+                                        ctx.me.set(v.get("profile").cloned());
+                                        if let Some(p) = v.get("profile").cloned() { draft.set(p); }
+                                        note.set("Published.".into());
+                                        flash(ctx.toast, "Published");
+                                        if !slug.is_empty() {
+                                            let _ = document::eval(&format!("location.assign('/{slug}')")).await;
+                                        }
+                                    }
+                                    Err(e) => {
+                                        note.set(e.message.clone());
+                                        flash(ctx.toast, e.message);
+                                    }
+                                }
+                            });
+                        }, "Publish" }
+                    }
+                    div { class: "account",
+                        span { "{signed_as}" }
+                        button { class: "linkish", r#type: "button", onclick: move |_| {
+                            let api = (ctx.api)();
+                            let s = (ctx.session)();
+                            spawn(async move { let _ = api.post("/api/auth/logout", s.as_ref(), json!({})).await; });
+                            save_session(None);
+                            ctx.session.set(None);
+                            ctx.me.set(None);
+                        }, "Log out" }
+                    }
+                }
+
+                aside { class: "preview",
+                    p { class: "eyebrow", "Live preview" }
+                    div { id: "preview",
+                        div { class: "preview-inner", "data-theme": "{text(&d, \"theme\")}", "data-cstyle": "{style}",
+                            div { class: "card-page",
+                                article { class: "idcard", "data-theme": "{text(&d, \"theme\")}", "data-frame": "{text(&d, \"frame\")}",
+                                    div { class: "idcard-banner",
+                                        if !text(&d, "banner").is_empty() { img { src: "{text(&d, \"banner\")}", alt: "" } }
+                                        div { class: "foil" }
+                                    }
+                                    div { class: "idcard-body",
+                                        div { class: "idcard-head",
+                                            div { class: "avatar",
+                                                div { class: "avatar-inner",
+                                                    if text(&d, "avatar").is_empty() { span { "{text(&d, \"name\").chars().next().unwrap_or('M')}" } } else { img { src: "{text(&d, \"avatar\")}", alt: "" } }
+                                                }
+                                            }
+                                            div { class: "who",
+                                                h1 { "{text(&d, \"name\")}" }
+                                                p { "{text(&d, \"role\")}" }
+                                            }
+                                        }
+                                        p { class: "bio", "{text(&d, \"bio\")}" }
+                                        dl { class: "facts",
+                                            div { dt { "Based in" } dd { "{text(&d, \"city\")}" } }
+                                            div { dt { "Their time" } dd { "{text(&d, \"timezone\").replace('_', \" \")}" } }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1838,11 +2031,17 @@ fn Studio() -> Element {
                 }
             }
         }
-        }
+        if qr_open() {
+            div { class: "sheet studio-qr-sheet", onclick: move |_| qr_open.set(false),
+                div { class: "sheet-card", onclick: move |e| e.stop_propagation(),
+                    p { class: "eyebrow", "Your card QR" }
+                    div { class: "studio-qr" }
+                    button { class: "btn", r#type: "button", onclick: move |_| qr_open.set(false), "Close" }
+                }
+            }
         }
     }
 }
-
 fn set_field(draft: &mut Signal<Value>, key: &str, value: String) {
     set_value(draft, key, json!(value));
 }
@@ -1854,7 +2053,7 @@ fn set_value(draft: &mut Signal<Value>, key: &str, value: Value) {
 
 #[component]
 fn Field(label: String, value: String, onchange: EventHandler<String>) -> Element {
-    rsx! { label { class: "field", span { "{label}" } input { value: "{value}", oninput: move |e| onchange.call(e.value()) } } }
+    rsx! { div { class: "field", label { "{label}" } input { value: "{value}", oninput: move |e| onchange.call(e.value()) } } }
 }
 
 #[component]
@@ -1866,7 +2065,6 @@ fn PairList(label: String, rows: Value, onchange: EventHandler<Value>) -> Elemen
         if list() != next { list.set(next); }
     });
     rsx! {
-        h3 { "{label}" }
         for (i, row) in list().into_iter().enumerate() {
             div { class: "pair-box",
                 input { value: "{text(&row, \"platform\")}", placeholder: "Name", oninput: move |e| {
@@ -1912,7 +2110,6 @@ fn MusicEditor(items: Value, onchange: EventHandler<Value>) -> Element {
     });
     let mut link = use_signal(String::new);
     rsx! {
-        h3 { "Music I like" }
         div { class: "row",
             input { placeholder: "YouTube or Spotify link", value: "{link}", oninput: move |e| link.set(e.value()) }
             button { class: "btn", onclick: move |_| {
@@ -1961,7 +2158,6 @@ fn ShopEditor(items: Value, onchange: EventHandler<Value>) -> Element {
     let mut name = use_signal(String::new);
     let mut price = use_signal(String::new);
     rsx! {
-        h3 { "Products" }
         for item in list() {
             p { "{text(&item, \"name\")} · {item.get(\"price\").and_then(Value::as_f64).unwrap_or(0.0)}" }
         }
@@ -1992,7 +2188,6 @@ fn AnimeEditor(items: Value, onchange: EventHandler<Value>) -> Element {
     let mut q = use_signal(String::new);
     let mut hits = use_signal(Vec::<Value>::new);
     rsx! {
-        h3 { "Anime" }
         div { class: "row",
             input { placeholder: "Search AniList", value: "{q}", oninput: move |e| q.set(e.value()) }
             button { class: "btn", onclick: move |_| {
