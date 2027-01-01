@@ -112,6 +112,7 @@ pub fn App() -> Element {
         document::Link { rel: "stylesheet", href: "/old/maple-home-2026.css" }
         document::Link { rel: "stylesheet", href: "/old/maple-deck.css" }
         document::Link { rel: "stylesheet", href: "/old/futura.css" }
+        document::Link { rel: "stylesheet", href: "/old/maple-forum.css" }
         document::Link { rel: "stylesheet", href: "/old/compat.css" }
         Router::<Route> {}
     }
@@ -160,8 +161,15 @@ fn Shell() -> Element {
                             Link { to: Route::Login {}, class: "nav-link", "data-auth": "login", "Log in" }
                             Link { to: Route::Login {}, class: "btn btn-sm btn-accent", "data-auth": "signup", "Get your ID" }
                         }
-                        button { class: "mode-switch", aria_label: if mode == "light" { "Dark mode" } else { "Light mode" }, onclick: move |_| {
+                        button { class: "mode-switch", aria_label: if mode == "light" { "Dark mode" } else { "Light mode" }, onclick: move |e| {
                             let next = if (ctx.mode)() == "light" { "dark" } else { "light" };
+                            let point = e.client_coordinates();
+                            let x = point.x.round() as i32;
+                            let y = point.y.round() as i32;
+                            spawn(async move {
+                                let script = format!("(function(){{var root=document.documentElement;var next='{next}';var x={x},y={y};var r=Math.ceil(Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y)));if(!document.startViewTransition){{root.setAttribute('data-mode',next);return;}}root.classList.add('mode-vt','mode-swap');var vt=document.startViewTransition(function(){{root.setAttribute('data-mode',next);}});vt.ready.then(function(){{root.animate({{clipPath:['circle(0px at '+x+'px '+y+'px)','circle('+r+'px at '+x+'px '+y+'px)']}},{{duration:420,easing:'cubic-bezier(.3,.7,.3,1)',fill:'forwards',pseudoElement:'::view-transition-new(root)'}});}});vt.finished.finally(function(){{root.classList.remove('mode-vt','mode-swap');}});}})()");
+                                let _ = document::eval(&script).await;
+                            });
                             save_mode(next);
                             ctx.mode.set(next.to_string());
                         },
@@ -276,6 +284,11 @@ fn Shell() -> Element {
                     i { class: "fa-solid fa-compass" }
                     span { "Explore" }
                 }
+                if signed {
+                    button { class: "dock-post", r#type: "button", aria_label: "Create a post", title: "Create a post", onclick: move |_| ctx.compose.set(true),
+                        i { class: "fa-solid fa-plus", "aria-hidden": "true" }
+                    }
+                }
                 {
                     let profile_to = (ctx.me)().and_then(|p| p.get("slug").and_then(Value::as_str).map(|s| Route::Profile { slug: s.to_string() })).unwrap_or(if signed { Route::Studio {} } else { Route::Login {} });
                     let profile_on = matches!(route, Route::Studio {} | Route::Profile { .. } | Route::Login {});
@@ -306,6 +319,7 @@ fn ComposeSheet() -> Element {
     let mut title = use_signal(String::new);
     let mut body = use_signal(String::new);
     let mut cat = use_signal(|| "general".to_string());
+    let mut media = use_signal(String::new);
     let mut note = use_signal(String::new);
     let nav = use_navigator();
     rsx! {
@@ -314,6 +328,7 @@ fn ComposeSheet() -> Element {
                 h2 { "New post" }
                 input { placeholder: "Title", value: "{title}", oninput: move |e| title.set(e.value()) }
                 textarea { placeholder: "What are you sharing?", value: "{body}", oninput: move |e| body.set(e.value()) }
+                input { placeholder: "Photo or video link", value: "{media}", oninput: move |e| media.set(e.value()) }
                 select { value: "{cat}", onchange: move |e| cat.set(e.value()),
                     option { value: "general", "General" }
                     option { value: "gaming", "Gaming" }
@@ -326,7 +341,10 @@ fn ComposeSheet() -> Element {
                     button { class: "btn", onclick: move |_| {
                         let api = (ctx.api)();
                         let s = (ctx.session)();
-                        let payload = json!({"title": title(), "body": body(), "category": cat()});
+                        let link = media();
+                        let kind = if link.contains("youtu") || link.ends_with(".mp4") || link.ends_with(".webm") || link.contains("video") { "vid" } else { "img" };
+                        let text_body = if link.trim().is_empty() { body() } else { format!("{}\n[[{kind}:{}]]", body(), link.trim()) };
+                        let payload = json!({"title": title(), "body": text_body, "category": cat()});
                         spawn(async move {
                             match api.post("/api/forum/posts", s.as_ref(), payload).await {
                                 Ok(_) => {
@@ -362,6 +380,9 @@ fn Home() -> Element {
     let my_slug = (ctx.me)().and_then(|p| p.get("slug").and_then(Value::as_str).map(|s| s.to_string()));
     let nav = use_navigator();
     rsx! {
+        if logged {
+            Feed {}
+        } else {
         section { class: "hero maple-hero mh2", id: "maple-home",
             div { class: "mh2-aura", "aria-hidden": "true", i { "" } i { "" } i { "" } }
             div { class: "hero-copy",
@@ -461,6 +482,7 @@ fn Home() -> Element {
                     }
                 }
             }
+        }
         }
     }
 }
@@ -654,7 +676,7 @@ fn Feed() -> Element {
     let mut posts = use_signal(Vec::<Value>::new);
     let mut title = use_signal(String::new);
     let mut body = use_signal(String::new);
-    let mut cat = use_signal(|| "general".to_string());
+    let mut cat = use_signal(|| "all".to_string());
     let mut note = use_signal(String::new);
     let reload = move || {
         let api = (ctx.api)();
@@ -677,47 +699,99 @@ fn Feed() -> Element {
         let _ = tick;
         reload();
     });
+    use_effect(move || {
+        let on = (ctx.session)().is_some();
+        spawn(async move {
+            let script = if on { "document.body.classList.add('fm-swipe-on')" } else { "document.body.classList.remove('fm-swipe-on')" };
+            let _ = document::eval(script).await;
+        });
+    });
+    let shown: Vec<Value> = posts().into_iter().filter(|post| cat() == "all" || text(post, "cat") == cat()).collect();
     rsx! {
-        h1 { "Feed" }
         if (ctx.session)().is_none() {
-            p { class: "lede", "Log in to post, comment, and message members." }
-            Link { to: Route::Login {}, class: "btn", "Log in" }
+            section { class: "fm",
+                h1 { "Feed" }
+                p { class: "lede", "Log in to post, comment, and message members." }
+                Link { to: Route::Login {}, class: "btn btn-accent", "Log in" }
+            }
         } else {
-            p { class: "lede", "Share something with the people on M-ID." }
-            button { class: "btn btn-accent", onclick: move |_| ctx.compose.set(true), "New post" }
-        }
-        p { class: "err", "{note}" }
-        for post in posts() {
-            article { class: "card post",
-                div { class: "row",
-                    Link { to: Route::Profile { slug: text(&post, "slug") }, "{text(&post, \"name\")}" }
-                    span { class: "chip", "{text(&post, \"cat\")}" }
-                    if post.get("pinned").and_then(Value::as_bool) == Some(true) { span { class: "chip on", "Pinned" } }
+            div { class: "fm-swipe-top",
+                div { class: "fm-chips",
+                    for (id, label) in [("all", "All"), ("general", "General"), ("gaming", "Gaming"), ("showcase", "Showcase"), ("help", "Help")] {
+                        button { class: if cat()==id { "fm-btn on" } else { "fm-btn" }, r#type: "button", onclick: move |_| cat.set(id.to_string()), "{label}" }
+                    }
                 }
-                h3 { "{text(&post, \"title\")}" }
-                p { "{text(&post, \"body\")}" }
-                div { class: "row",
-                    button { class: "btn ghost", onclick: {
-                        let id = text(&post, "id");
-                        let liked = post.get("liked").and_then(Value::as_bool).unwrap_or(false);
-                        move |_| {
-                            let api = (ctx.api)();
-                            let s = (ctx.session)();
-                            let id = id.clone();
-                            spawn(async move {
-                                let path = format!("/api/forum/posts/{id}/like");
-                                let _ = if liked { api.delete(&path, s.as_ref()).await } else { api.post(&path, s.as_ref(), json!({})).await };
-                                reload();
-                            });
+            }
+            div { class: "fm-swipe",
+                if shown.is_empty() {
+                    div { class: "fm-slide-msg", if note().is_empty() { "No posts yet. Tap + to start the conversation!" } else { "{note}" } }
+                }
+                for post in shown {
+                    {
+                        let media = split_post(&post);
+                        let slug = text(&post, "slug");
+                        let name = text(&post, "name");
+                        let initial = name.chars().next().unwrap_or('M').to_uppercase().to_string();
+                        rsx! {
+                            section { class: "fm-slide", "data-id": "{text(&post, \"id\")}",
+                                if media.1 == "vid" && !media.2.is_empty() {
+                                    video { class: "fm-slide-media", src: "{media.2}", playsinline: true, r#loop: true, preload: "metadata", controls: false }
+                                } else if (media.1 == "img" && !media.2.is_empty()) || !text(&post, "image").is_empty() {
+                                    img { class: "fm-slide-media", src: if media.2.is_empty() { text(&post, "image") } else { media.2.clone() }, alt: "" }
+                                }
+                                div { class: "fm-slide-shade" }
+                                if post.get("pinned").and_then(Value::as_bool) == Some(true) { span { class: "fm-pinned fm-slide-pin", "Pinned" } }
+                                div { class: "fm-slide-info",
+                                    div { class: "fm-slide-who",
+                                        span { class: "fm-av", "{initial}" }
+                                        strong { "@{slug}" }
+                                        Badges { badges: post.get("badges").cloned().unwrap_or(json!({})) }
+                                    }
+                                    if !text(&post, "title").is_empty() { h3 { "{text(&post, \"title\")}" } }
+                                    if !media.0.is_empty() { p { "{media.0}" } }
+                                    div { class: "fm-meta", "{text(&post, \"cat\")}" }
+                                }
+                                div { class: "fm-slide-rail",
+                                    button { class: if post.get("liked").and_then(Value::as_bool)==Some(true) { "fm-rail-btn on" } else { "fm-rail-btn" }, r#type: "button", aria_label: "Like", onclick: {
+                                        let id = text(&post, "id");
+                                        let liked = post.get("liked").and_then(Value::as_bool).unwrap_or(false);
+                                        move |_| {
+                                            let api = (ctx.api)();
+                                            let s = (ctx.session)();
+                                            let id = id.clone();
+                                            spawn(async move {
+                                                let path = format!("/api/forum/posts/{id}/like");
+                                                let _ = if liked { api.delete(&path, s.as_ref()).await } else { api.post(&path, s.as_ref(), json!({})).await };
+                                                reload();
+                                            });
+                                        }
+                                    }, if post.get("liked").and_then(Value::as_bool)==Some(true) { "♥ " } else { "♡ " } "{num(&post, \"likes\")}" }
+                                    span { class: "fm-rail-btn", "💬 {num(&post, \"comments\")}" }
+                                    Link { to: Route::Thread { slug: slug.clone() }, class: "fm-rail-btn", aria_label: "Message", "✉" }
+                                }
+                            }
                         }
-                    }, if post.get("liked").and_then(Value::as_bool)==Some(true) { "Liked" } else { "Like" } " · {num(&post, \"likes\")}" }
-                    span { class: "muted", "{num(&post, \"comments\")} comments" }
-                    Link { to: Route::Messages {}, class: "chip", "Message" }
+                    }
                 }
-                CommentBox { post_id: text(&post, "id") }
             }
         }
     }
+}
+
+fn split_post(post: &Value) -> (String, String, String) {
+    let body = text(post, "body");
+    for kind in ["vid", "img", "aud"] {
+        let marker = format!("[[{kind}:");
+        if let Some(start) = body.find(&marker) {
+            let rest = &body[start + marker.len()..];
+            if let Some(end) = rest.find("]]") {
+                let url = rest[..end].to_string();
+                let text = format!("{}{}", &body[..start], &rest[end + 2..]).trim().to_string();
+                return (text, kind.to_string(), url);
+            }
+        }
+    }
+    (body, String::new(), String::new())
 }
 
 #[component]
@@ -775,6 +849,16 @@ fn Profile(slug: String) -> Element {
             spawn(async move {
                 match api.get(&format!("/api/profiles/{slug}"), None).await {
                     Ok(v) => {
+                        if v.get("music").and_then(Value::as_bool) != Some(false) {
+                            let song = v.get("song").cloned().filter(|s| !s.is_null());
+                            let featured = song.or_else(|| {
+                                let url = text(&v, "spotify");
+                                if url.is_empty() { None } else { Some(json!({"title": text(&v, "name"), "artist": "Featured track", "url": url, "slug": text(&v, "slug")})) }
+                            }).or_else(|| v.get("musicLikes").and_then(Value::as_array).and_then(|a| a.first()).cloned());
+                            if let Some(track) = featured {
+                                ctx.now.set(Some(track));
+                            }
+                        }
                         profile.set(Some(v));
                         note.set(String::new());
                     }
@@ -820,8 +904,7 @@ fn Profile(slug: String) -> Element {
                         }
                         div { class: "who",
                             h1 { "{text(&p, \"name\")}"
-                                if p.pointer("/badges/verified").and_then(Value::as_bool)==Some(true) { span { " ✓" } }
-                                if p.pointer("/badges/crown").and_then(Value::as_bool)==Some(true) { span { " ♛" } }
+                                Badges { badges: p.get("badges").cloned().unwrap_or(json!({})) }
                             }
                             if !text(&p, "role").is_empty() { p { "{text(&p, \"role\")}" } }
                         }
@@ -1114,20 +1197,23 @@ fn Player(track: Value) -> Element {
     let url = text(&track, "url");
     let yt = mid_core::links::youtube_id(&url);
     rsx! {
-        div { class: "player panel",
-            div {
-                strong { if text(&track,"title").is_empty() { "Now playing" } else { "{text(&track, \"title\")}" } }
-                p { class: "muted", "{text(&track, \"artist\")}" }
+        div { class: "mpx-mini in", id: "mp-mini", role: "region", aria_label: "Music player",
+            div { class: "mpx-hit",
+                span { class: "mpx-art", i { class: "fa-solid fa-music", "aria-hidden": "true" } }
+                span { class: "mpx-meta",
+                    b { class: "mpx-title", if text(&track,"title").is_empty() { "Now playing" } else { "{text(&track, \"title\")}" } }
+                    small { class: "mpx-artist", "{text(&track, \"artist\")}" }
+                }
             }
             if !audio.is_empty() {
-                audio { controls: true, src: "{audio}" }
+                audio { class: "mpx-audio", controls: true, autoplay: true, src: "{audio}" }
             } else if !yt.is_empty() {
-                a { class: "btn ghost", href: "https://www.youtube.com/watch?v={yt}", target: "_blank", "Play on YouTube" }
+                iframe { class: "mpx-yt", src: "https://www.youtube.com/embed/{yt}?autoplay=1", title: "Featured track", allow: "autoplay; encrypted-media" }
             } else if !url.is_empty() {
                 a { class: "btn ghost", href: "{url}", target: "_blank", "Open track" }
             }
             Lyrics { title: text(&track, "title"), artist: text(&track, "artist") }
-            button { class: "btn ghost", onclick: move |_| ctx.now.set(None), "Close" }
+            button { class: "mpx-ex", r#type: "button", aria_label: "Close player", onclick: move |_| ctx.now.set(None), "✕" }
         }
     }
 }
@@ -1171,15 +1257,28 @@ fn Studio() -> Element {
     }
     let d = draft();
     rsx! {
-        h1 { "Studio" }
-        p { class: "lede", "Edit your card, then publish. Changes stay private until you publish." }
-        div { class: "tabs",
-            for name in ["identity", "links", "look", "music", "anime", "shop", "contact"] {
-                button { class: if tab()==name {"chip on"} else {"chip"}, onclick: move |_| tab.set(name.to_string()), "{name}" }
+        div { class: "studio",
+        div { class: "linkbar",
+            div { class: "linkbar-url",
+                span { class: "eyebrow", "Your unique link" }
+                span { "m-id.site/" b { "{text(&d, \"slug\")}" } }
+            }
+            div { class: "linkbar-actions",
+                Link { to: Route::Profile { slug: text(&d, "slug") }, class: "btn btn-sm", i { class: "fa-solid fa-eye" } " View" }
             }
         }
-        div { class: "panel",
-            if tab()=="identity" {
+        div { class: "studio-grid",
+        form { id: "editor", class: "editor",
+        nav { class: "tabs", role: "tablist", aria_label: "Editor sections",
+            button { class: if tab()=="profile" || tab()=="identity" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("profile".into()), i { class: "fa-regular fa-user" } " Profile" }
+            button { class: if tab()=="links" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("links".into()), i { class: "fa-solid fa-link" } " Links" }
+            button { class: if tab()=="look" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("look".into()), i { class: "fa-solid fa-palette" } " Look" }
+            button { class: if tab()=="extras" || tab()=="contact" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("extras".into()), i { class: "fa-solid fa-wand-magic-sparkles" } " Extras" }
+            button { class: if tab()=="shop" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("shop".into()), i { class: "fa-solid fa-bag-shopping" } " Shop & support" }
+            button { class: if tab()=="media" || tab()=="music" || tab()=="anime" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("media".into()), i { class: "fa-solid fa-compact-disc" } " Music & anime" }
+        }
+        div { class: "tab-panel",
+            if tab()=="identity" || tab()=="profile" {
                 Field { label: "Name", value: text(&d, "name"), onchange: move |v| set_field(&mut draft, "name", v) }
                 Field { label: "Role", value: text(&d, "role"), onchange: move |v| set_field(&mut draft, "role", v) }
                 label { class: "field", span { "Bio" } textarea { value: "{text(&d, \"bio\")}", oninput: move |e| set_field(&mut draft, "bio", e.value()) } }
@@ -1201,12 +1300,12 @@ fn Studio() -> Element {
                 Field { label: "Avatar decoration", value: text(&d, "avatarDeco"), onchange: move |v| set_field(&mut draft, "avatarDeco", v) }
                 Field { label: "Card tag", value: text(&d, "cardTag"), onchange: move |v| set_field(&mut draft, "cardTag", v) }
             }
-            if tab()=="music" {
+            if tab()=="music" || tab()=="media" {
                 Field { label: "Featured YouTube or song link", value: text(&d, "spotify"), onchange: move |v| set_field(&mut draft, "spotify", v) }
                 Field { label: "Music section title", value: text(&d, "musicTitle"), onchange: move |v| set_field(&mut draft, "musicTitle", v) }
                 MusicEditor { items: d.get("musicLikes").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "musicLikes", v) }
             }
-            if tab()=="anime" {
+            if tab()=="anime" || tab()=="media" {
                 AnimeEditor { items: d.get("anime").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "anime", v) }
             }
             if tab()=="shop" {
@@ -1215,7 +1314,7 @@ fn Studio() -> Element {
                 Field { label: "Donate link", value: text(&d, "donate"), onchange: move |v| set_field(&mut draft, "donate", v) }
                 label { class: "row", input { r#type: "checkbox", checked: d.get("shopEnabled").and_then(Value::as_bool).unwrap_or(false), onchange: move |e| set_value(&mut draft, "shopEnabled", json!(e.checked())) } "Show shop on card" }
             }
-            if tab()=="contact" {
+            if tab()=="contact" || tab()=="extras" {
                 Field { label: "Phone", value: text(&d, "contactPhone"), onchange: move |v| set_field(&mut draft, "contactPhone", v) }
                 Field { label: "Email", value: text(&d, "contactEmail"), onchange: move |v| set_field(&mut draft, "contactEmail", v) }
                 Field { label: "Footer", value: text(&d, "footerText"), onchange: move |v| set_field(&mut draft, "footerText", v) }
@@ -1240,6 +1339,24 @@ fn Studio() -> Element {
                     Link { to: Route::Reports {}, class: "btn ghost", "Reports and badges" }
                 }
             }
+        }
+        }
+        aside { class: "preview",
+            p { class: "eyebrow", "Preview" }
+            div { class: "card-page",
+                article { class: "idcard",
+                    div { class: "idcard-banner" }
+                    div { class: "idcard-body",
+                        div { class: "who",
+                            h1 { "{text(&d, \"name\")}" }
+                            p { "{text(&d, \"role\")}" }
+                        }
+                        p { class: "bio", "{text(&d, \"bio\")}" }
+                    }
+                }
+            }
+        }
+        }
         }
     }
 }
@@ -1758,5 +1875,43 @@ fn Settings() -> Element {
         }, "Save server" }
         Link { to: Route::Inbox {}, class: "btn ghost", "Anonymous inbox" }
         Link { to: Route::Messages {}, class: "btn ghost", "Messages" }
+    }
+}
+
+#[component]
+fn Badges(badges: Value) -> Element {
+    let items = [
+        ("verified", "mid-vb-tick", "Verified", "M4 12.6l5.2 5.2L20 6.6"),
+        ("seller", "mid-vb-seller", "Seller", ""),
+        ("crown", "mid-vb-crown", "Special honor", ""),
+        ("musicArtist", "mid-vb-music", "Music artist", ""),
+    ];
+    let on: Vec<_> = items.into_iter().filter(|(key, _, _, _)| badges.get(*key).and_then(Value::as_bool) == Some(true)).collect();
+    let cycle = on.len() > 1;
+    use_hook(|| {
+        spawn(async move {
+            let _ = document::eval("if(!window.__midBadgeTick){window.__midBadgeTick=setInterval(function(){document.querySelectorAll('.mid-vbs.is-cycle').forEach(function(el){var kids=[].slice.call(el.children);if(kids.length<2)return;var i=kids.findIndex(function(k){return k.classList.contains('on');});if(i<0)i=0;kids[i].classList.remove('on');kids[(i+1)%kids.length].classList.add('on');});},2600);}").await;
+        });
+    });
+    if on.is_empty() { return rsx! {}; }
+    rsx! {
+        span { class: if cycle { "mid-vbs is-cycle" } else { "mid-vbs" },
+            for (i, item) in on.into_iter().enumerate() {
+                span { class: if !cycle || i == 0 { "mid-vb {item.1} on" } else { "mid-vb {item.1}" }, title: "{item.2}", role: "img", aria_label: "{item.2}",
+                    svg { view_box: "0 0 24 24", "aria-hidden": "true",
+                        path { fill: "currentColor", d: "M12 1.8l2.5 1.9 3.1-.2 1 3 2.6 1.8-.9 3 .9 3-2.6 1.8-1 3-3.1-.2-2.5 1.9-2.5-1.9-3.1.2-1-3-2.6-1.8.9-3-.9-3 2.6-1.8 1-3 3.1.2z" }
+                        if item.0 == "verified" {
+                            path { fill: "none", stroke: "#fff", stroke_width: "4.2", stroke_linecap: "round", stroke_linejoin: "round", d: "M4 12.6l5.2 5.2L20 6.6" }
+                        } else if item.0 == "crown" {
+                            path { fill: "#fff", d: "M3 8l4.5 3.6L12 4l4.5 7.6L21 8l-1.8 10.2a1 1 0 0 1-1 .8H5.8a1 1 0 0 1-1-.8z" }
+                        } else if item.0 == "musicArtist" {
+                            path { fill: "#fff", d: "M9 17.5a3 3 0 1 1-2-2.8V5.1l12-2.6v12.4a3 3 0 1 1-2-2.8V6.3L9 8z" }
+                        } else {
+                            path { fill: "#fff", d: "M5 10h14v9H5z" }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

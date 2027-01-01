@@ -368,6 +368,7 @@ async fn forum_posts(token: Option<&str>, _query: &[(String, String)]) -> Result
             "cat": row.get("category"),
             "title": row.get("title"),
             "body": row.get("body"),
+            "image": row.get("image"),
             "pinned": row.get("pinned"),
             "likes": row.pointer("/forum_likes/0/count").cloned().unwrap_or(json!(0)),
             "comments": row.pointer("/forum_comments/0/count").cloned().unwrap_or(json!(0)),
