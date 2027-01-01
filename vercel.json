@@ -8,6 +8,6 @@
     { "source": "/icon.svg", "destination": "/dist/icon.svg" },
     { "source": "/icon-192.png", "destination": "/dist/icon-192.png" },
     { "source": "/apple-icon.png", "destination": "/dist/apple-icon.png" },
-    { "source": "/((?!dist/|legacy/).*)", "destination": "/dist/index.html" }
+    { "source": "/((?!dist/|legacy/|api/).*)", "destination": "/dist/index.html" }
   ]
 }

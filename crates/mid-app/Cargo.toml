@@ -9,6 +9,7 @@ mid-core = { path = "../mid-core" }
 dioxus = { version = "0.7.10", features = ["router"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+url = "2"
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 
