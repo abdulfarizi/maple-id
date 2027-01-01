@@ -77,6 +77,7 @@ pub async fn handle(method: &str, path: &str, session: Option<&Session>, body: O
         ("GET", "/api/directory/stats") => directory_stats(&query).await,
         ("GET", "/api/directory/cards") => directory_cards(&query).await,
         ("GET", "/api/forum/posts") => forum_posts(token, &query).await,
+        ("GET", "/api/forum/avatars") => forum_avatars(token, &query).await,
         ("POST", "/api/forum/posts") => forum_create(session, body.unwrap_or(json!({}))).await,
         ("GET", path) if path.starts_with("/api/forum/posts/") && path.ends_with("/comments") => {
             let id = path.trim_start_matches("/api/forum/posts/").trim_end_matches("/comments");
@@ -498,6 +499,24 @@ async fn dm_send(session: Option<&Session>, slug: &str, body: Value) -> Result<V
         return Err(fail(status, &data, "Could not send."));
     }
     Ok(json!({"ok": true}))
+}
+
+async fn forum_avatars(token: Option<&str>, query: &[(String, String)]) -> Result<Value, ApiError> {
+    let _ = token.ok_or_else(|| err("Please log in to use the forum."))?;
+    let slugs = query.iter().find(|(k, _)| k == "slugs").map(|(_, v)| v.as_str()).unwrap_or("");
+    let mut out = serde_json::Map::new();
+    for slug in slugs.split(',').map(str::trim).filter(|s| !s.is_empty()).take(24) {
+        let (_, rows) = sb(reqwest::Method::GET, &format!("/rest/v1/profiles?select=slug,name&slug=eq.{}", enc(slug)), token, None, None).await?;
+        if let Some(row) = rows.as_array().and_then(|a| a.first()) {
+            let name = row.get("name").and_then(Value::as_str).unwrap_or("");
+            if let Ok(parsed) = serde_json::from_str::<Value>(name) {
+                if let Some(avatar) = parsed.get("avatar").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                    out.insert(slug.to_string(), json!(avatar));
+                }
+            }
+        }
+    }
+    Ok(json!({"avatars": out}))
 }
 
 async fn notifications(session: Option<&Session>) -> Result<Value, ApiError> {
