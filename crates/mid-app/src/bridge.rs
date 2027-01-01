@@ -95,6 +95,14 @@ pub async fn handle(method: &str, path: &str, session: Option<&Session>, body: O
             let id = path.trim_start_matches("/api/forum/posts/").trim_end_matches("/like");
             forum_like(session, id, false).await
         }
+        ("GET", "/api/groups") => groups(session).await,
+        ("POST", "/api/groups") => group_create(session, body.unwrap_or(json!({}))).await,
+        ("GET", path) if path.starts_with("/api/groups/") && path.ends_with("/messages") => {
+            group_messages(session, path.trim_start_matches("/api/groups/").trim_end_matches("/messages")).await
+        }
+        ("POST", path) if path.starts_with("/api/groups/") && path.ends_with("/messages") => {
+            group_send(session, path.trim_start_matches("/api/groups/").trim_end_matches("/messages"), body.unwrap_or(json!({}))).await
+        }
         ("GET", "/api/forum/dms") => dms(session).await,
         ("GET", path) if path.starts_with("/api/forum/dms/") => dm_thread(session, path.trim_start_matches("/api/forum/dms/")).await,
         ("POST", path) if path.starts_with("/api/forum/dms/") => dm_send(session, path.trim_start_matches("/api/forum/dms/"), body.unwrap_or(json!({}))).await,
@@ -467,12 +475,22 @@ async fn dm_thread(session: Option<&Session>, slug: &str) -> Result<Value, ApiEr
     let other_id = other.get("id").and_then(Value::as_str).unwrap_or("");
     let path = format!("/rest/v1/forum_dms?select=id,sender,body,created_at&or=(and(sender.eq.{uid},recipient.eq.{other_id}),and(sender.eq.{other_id},recipient.eq.{uid}))&order=created_at.asc&limit=200");
     let (_, rows) = sb(reqwest::Method::GET, &path, token, None, None).await?;
-    let messages: Vec<Value> = rows.as_array().cloned().unwrap_or_default().into_iter().map(|row| json!({
-        "id": row.get("id"),
-        "mine": row.get("sender").and_then(Value::as_str) == Some(uid.as_str()),
-        "body": row.get("body"),
-    })).collect();
-    Ok(json!({"messages": messages}))
+    let mut friends = false;
+    let mut heard_me = false;
+    let mut heard_them = false;
+    let messages: Vec<Value> = rows.as_array().cloned().unwrap_or_default().into_iter().map(|row| {
+        let mine = row.get("sender").and_then(Value::as_str) == Some(uid.as_str());
+        if mine { heard_me = true; } else { heard_them = true; }
+        json!({
+            "id": row.get("id"),
+            "mine": mine,
+            "body": row.get("body"),
+        })
+    }).collect();
+    friends = heard_me && heard_them;
+    let mut ids = [uid.clone(), other_id.to_string()];
+    ids.sort();
+    Ok(json!({"messages": messages, "friends": friends, "room": format!("dm:{}:{}", ids[0], ids[1]), "name": unpack_row(other).name()}))
 }
 
 async fn dm_send(session: Option<&Session>, slug: &str, body: Value) -> Result<Value, ApiError> {
@@ -503,20 +521,102 @@ async fn dm_send(session: Option<&Session>, slug: &str, body: Value) -> Result<V
 
 async fn forum_avatars(token: Option<&str>, query: &[(String, String)]) -> Result<Value, ApiError> {
     let _ = token.ok_or_else(|| err("Please log in to use the forum."))?;
-    let slugs = query.iter().find(|(k, _)| k == "slugs").map(|(_, v)| v.as_str()).unwrap_or("");
+    let slugs: Vec<String> = query.iter().find(|(k, _)| k == "slugs").map(|(_, v)| v.as_str()).unwrap_or("").split(',').map(norm_slug).filter(|s| !s.is_empty()).take(40).collect();
     let mut out = serde_json::Map::new();
-    for slug in slugs.split(',').map(str::trim).filter(|s| !s.is_empty()).take(24) {
-        let (_, rows) = sb(reqwest::Method::GET, &format!("/rest/v1/profiles?select=slug,name&slug=eq.{}", enc(slug)), token, None, None).await?;
-        if let Some(row) = rows.as_array().and_then(|a| a.first()) {
-            let name = row.get("name").and_then(Value::as_str).unwrap_or("");
-            if let Ok(parsed) = serde_json::from_str::<Value>(name) {
-                if let Some(avatar) = parsed.get("avatar").and_then(Value::as_str).filter(|s| !s.is_empty()) {
-                    out.insert(slug.to_string(), json!(avatar));
-                }
-            }
+    if slugs.is_empty() {
+        return Ok(json!({"avatars": out}));
+    }
+    let (_, rows) = sb(reqwest::Method::GET, &format!("/rest/v1/profiles?select=id,slug,name&slug=in.({})", slugs.join(",")), token, None, None).await?;
+    for row in rows.as_array().cloned().unwrap_or_default() {
+        let profile = unpack_row(&row);
+        let avatar = profile.str("avatar");
+        if !avatar.is_empty() {
+            out.insert(profile.slug(), json!(avatar));
         }
     }
     Ok(json!({"avatars": out}))
+}
+
+async fn groups(session: Option<&Session>) -> Result<Value, ApiError> {
+    let (uid, _, _) = user_id(session).await?;
+    let token = session.map(|s| s.access_token.as_str());
+    let (_, memberships) = sb(reqwest::Method::GET, &format!("/rest/v1/mid_group_members?select=group_id,mid_groups(id,name)&user_id=eq.{uid}"), token, None, None).await?;
+    let groups: Vec<Value> = memberships.as_array().cloned().unwrap_or_default().into_iter().filter_map(|row| {
+        let group = row.get("mid_groups")?;
+        Some(json!({"id": group.get("id"), "name": group.get("name")}))
+    }).collect();
+    Ok(json!({"groups": groups}))
+}
+
+async fn group_create(session: Option<&Session>, body: Value) -> Result<Value, ApiError> {
+    let (uid, _, _) = user_id(session).await?;
+    let token = session.map(|s| s.access_token.as_str());
+    let name = body.get("name").and_then(Value::as_str).unwrap_or("").trim();
+    if name.is_empty() {
+        return Err(err("Give the group a name."));
+    }
+    let me = me_get(session).await?;
+    let profile = me.get("profile").cloned().unwrap_or(json!({}));
+    let (status, created) = sb(reqwest::Method::POST, "/rest/v1/mid_groups", token, Some(json!({"name": name, "owner": uid})), Some("return=representation")).await?;
+    if status >= 400 {
+        return Err(fail(status, &created, "Could not create the group."));
+    }
+    let group_id = created.as_array().and_then(|a| a.first()).and_then(|g| g.get("id")).and_then(Value::as_str).unwrap_or("").to_string();
+    if group_id.is_empty() {
+        return Err(err("Could not create the group."));
+    }
+    let _ = sb(reqwest::Method::POST, "/rest/v1/mid_group_members", token, Some(json!({
+        "group_id": group_id, "user_id": uid, "slug": profile.get("slug"), "name": profile.get("name")
+    })), Some("return=minimal")).await?;
+    for slug in body.get("members").and_then(Value::as_array).cloned().unwrap_or_default() {
+        let slug = norm_slug(slug.as_str().unwrap_or(""));
+        if slug.is_empty() { continue; }
+        let (_, people) = sb(reqwest::Method::GET, &format!("/rest/v1/profiles?select=id,slug,name&slug=eq.{}", enc(&slug)), token, None, None).await?;
+        if let Some(person) = people.as_array().and_then(|a| a.first()) {
+            let _ = sb(reqwest::Method::POST, "/rest/v1/mid_group_members", token, Some(json!({
+                "group_id": group_id,
+                "user_id": person.get("id"),
+                "slug": person.get("slug"),
+                "name": unpack_row(person).name()
+            })), Some("return=minimal")).await?;
+        }
+    }
+    Ok(json!({"id": group_id, "name": name}))
+}
+
+async fn group_messages(session: Option<&Session>, id: &str) -> Result<Value, ApiError> {
+    let (uid, _, _) = user_id(session).await?;
+    let token = session.map(|s| s.access_token.as_str());
+    let (_, rows) = sb(reqwest::Method::GET, &format!("/rest/v1/mid_group_messages?select=id,sender,sender_slug,sender_name,body,created_at&group_id=eq.{}&order=created_at.asc&limit=200", enc(id)), token, None, None).await?;
+    let messages: Vec<Value> = rows.as_array().cloned().unwrap_or_default().into_iter().map(|row| json!({
+        "id": row.get("id"),
+        "mine": row.get("sender").and_then(Value::as_str) == Some(uid.as_str()),
+        "name": row.get("sender_name"),
+        "body": row.get("body"),
+    })).collect();
+    Ok(json!({"messages": messages}))
+}
+
+async fn group_send(session: Option<&Session>, id: &str, body: Value) -> Result<Value, ApiError> {
+    let (uid, _, _) = user_id(session).await?;
+    let token = session.map(|s| s.access_token.as_str());
+    let text = body.get("body").and_then(Value::as_str).unwrap_or("").trim();
+    if text.is_empty() {
+        return Err(err("Write a message first."));
+    }
+    let me = me_get(session).await?;
+    let profile = me.get("profile").cloned().unwrap_or(json!({}));
+    let (status, data) = sb(reqwest::Method::POST, "/rest/v1/mid_group_messages", token, Some(json!({
+        "group_id": id,
+        "sender": uid,
+        "sender_slug": profile.get("slug"),
+        "sender_name": profile.get("name"),
+        "body": text,
+    })), Some("return=minimal")).await?;
+    if status >= 400 {
+        return Err(fail(status, &data, "Could not send."));
+    }
+    Ok(json!({"ok": true}))
 }
 
 async fn notifications(session: Option<&Session>) -> Result<Value, ApiError> {

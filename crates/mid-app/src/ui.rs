@@ -20,6 +20,8 @@ enum Route {
     Messages {},
     #[route("/messages/:slug")]
     Thread { slug: String },
+    #[route("/groups/:id")]
+    GroupThread { id: String },
     #[route("/alerts")]
     Alerts {},
     #[route("/inbox")]
@@ -58,7 +60,7 @@ struct Ctx {
 #[component]
 pub fn App() -> Element {
     let api = use_signal(Api::new);
-    let session = use_signal(load_session);
+    let mut session = use_signal(load_session);
     let mut me = use_signal(|| None::<Value>);
     let mode = use_signal(load_mode);
     let toast = use_signal(String::new);
@@ -70,27 +72,40 @@ pub fn App() -> Element {
 
     use_effect(move || {
         let api = api();
+        let mut session_sig = session;
         let session = session();
         spawn(async move {
             let _ = document::eval("window.__midStarIntro && window.__midStarIntro()").await;
-            if let Ok(hash) = document::eval("location.hash || ''").await {
-                let hash = hash.as_str().unwrap_or("").trim_start_matches('#').to_string();
-                if hash.contains("access_token=") {
-                    let mut token = String::new();
-                    let mut refresh = String::new();
-                    for part in hash.split('&') {
-                        if let Some(v) = part.strip_prefix("access_token=") { token = v.to_string(); }
-                        if let Some(v) = part.strip_prefix("refresh_token=") { refresh = v.to_string(); }
-                    }
+            if let Ok(done) = document::eval("window.__midGoogleFinish ? window.__midGoogleFinish() : ''").await {
+                let packed = done.as_str().unwrap_or("").to_string();
+                if let Ok(parsed) = serde_json::from_str::<Value>(&packed) {
+                    let token = parsed.get("access_token").and_then(Value::as_str).unwrap_or("").to_string();
+                    let refresh = parsed.get("refresh_token").and_then(Value::as_str).unwrap_or("").to_string();
                     if !token.is_empty() {
-                        let session = Session { access_token: token, refresh_token: refresh, email: String::new() };
-                        save_session(Some(&session));
-                        let _ = document::eval("history.replaceState(null,'',location.pathname+location.search)").await;
-                        if let Ok(v) = api.get("/api/me", Some(&session)).await {
+                        let next = Session { access_token: token, refresh_token: refresh, email: String::new() };
+                        save_session(Some(&next));
+                        session_sig.set(Some(next.clone()));
+                        let _ = document::eval("history.replaceState(null,'',location.pathname)").await;
+                        if let Ok(v) = api.get("/api/me", Some(&next)).await {
                             *me.write() = v.get("profile").cloned().filter(|p| !p.is_null());
                         }
                         return;
                     }
+                }
+            }
+            if let Ok(raw) = document::eval("(function(){var h=location.hash.charAt(0)==='#'?location.hash.slice(1):'';var p=new URLSearchParams(h);return JSON.stringify({access:p.get('access_token')||'',refresh:p.get('refresh_token')||''})})()").await {
+                let parsed: Value = serde_json::from_str(raw.as_str().unwrap_or("{}")).unwrap_or(json!({}));
+                let token = parsed.get("access").and_then(Value::as_str).unwrap_or("").to_string();
+                let refresh = parsed.get("refresh").and_then(Value::as_str).unwrap_or("").to_string();
+                if !token.is_empty() {
+                    let next = Session { access_token: token, refresh_token: refresh, email: String::new() };
+                    save_session(Some(&next));
+                    session_sig.set(Some(next.clone()));
+                    let _ = document::eval("history.replaceState(null,'',location.pathname+location.search)").await;
+                    if let Ok(v) = api.get("/api/me", Some(&next)).await {
+                        *me.write() = v.get("profile").cloned().filter(|p| !p.is_null());
+                    }
+                    return;
                 }
             }
             if let Some(s) = session {
@@ -349,13 +364,17 @@ fn ComposeSheet() -> Element {
                 input { placeholder: "Title", value: "{title}", oninput: move |e| title.set(e.value()) }
                 textarea { placeholder: "What are you sharing?", value: "{body}", oninput: move |e| body.set(e.value()) }
                 input { placeholder: "Photo or video link", value: "{media}", oninput: move |e| media.set(e.value()) }
-                input { r#type: "file", accept: "image/*,video/*", onchange: move |_| {
-                    spawn(async move {
-                        if let Ok(v) = document::eval("(function(){var i=document.querySelector('.sheet-card input[type=file]');return i&&i.files&&i.files[0]?i.files[0].name:''})()").await {
-                            let _ = v;
-                        }
-                    });
-                } }
+                label { class: "media-drop",
+                    strong { "Add a picture or video" }
+                    input { r#type: "file", accept: "image/*,video/*", onchange: move |_| {
+                        spawn(async move {
+                            if let Ok(v) = document::eval("(function(){var i=document.querySelector('.sheet-card input[type=file]');return i&&i.files&&i.files[0]?i.files[0].name:''})()").await {
+                                let name = v.as_str().unwrap_or("").to_string();
+                                if !name.is_empty() { note.set(format!("Ready: {name}")); }
+                            }
+                        });
+                    } }
+                }
                 select { value: "{cat}", onchange: move |e| cat.set(e.value()),
                     option { value: "general", "General" }
                     option { value: "gaming", "Gaming" }
@@ -375,13 +394,23 @@ fn ComposeSheet() -> Element {
                         let category = cat();
                         spawn(async move {
                             let mut uploaded = link.trim().to_string();
+                            let mut kind = if uploaded.ends_with(".mp4") || uploaded.ends_with(".webm") || uploaded.ends_with(".mov") { "vid" } else { "img" };
                             if uploaded.is_empty() {
-                                let script = format!("(async function(){{var i=document.querySelector('.sheet-card input[type=file]');var f=i&&i.files&&i.files[0];if(!f)return '';return await window.__midUpload(f, {}, 'post');}})()", serde_json::to_string(&token).unwrap_or_else(|_| "\"\"".into()));
-                                if let Ok(v) = document::eval(&script).await {
-                                    uploaded = v.as_str().unwrap_or("").to_string();
+                                let script = format!("(async function(){{var i=document.querySelector('.sheet-card input[type=file]');var f=i&&i.files&&i.files[0];if(!f)return '';var url=await window.__midUpload(f, {}, 'post');return (f.type.indexOf('video')===0?'vid|':'img|')+url;}})()", serde_json::to_string(&token).unwrap_or_else(|_| "\"\"".into()));
+                                match document::eval(&script).await {
+                                    Ok(v) => {
+                                        let packed = v.as_str().unwrap_or("").to_string();
+                                        if let Some((k, url)) = packed.split_once('|') {
+                                            kind = if k == "vid" { "vid" } else { "img" };
+                                            uploaded = url.to_string();
+                                        }
+                                    }
+                                    Err(_) => {
+                                        note.set("Could not upload that picture or video.".into());
+                                        return;
+                                    }
                                 }
                             }
-                            let kind = if uploaded.contains("video") || uploaded.ends_with(".mp4") || uploaded.ends_with(".webm") || uploaded.ends_with(".mov") { "vid" } else { "img" };
                             let text_body = if uploaded.is_empty() { body_text } else { format!("{body_text}\n[[{kind}:{uploaded}]]") };
                             let payload = json!({"title": title_text, "body": text_body, "category": category});
                             match api.post("/api/forum/posts", s.as_ref(), payload).await {
@@ -562,19 +591,8 @@ fn Login() -> Element {
             }
             div { id: "google-auth-wrap",
                 button { class: "google-auth-btn", r#type: "button", onclick: move |_| {
-                    let api = (ctx.api)();
                     spawn(async move {
-                        if let Ok(v) = api.get("/api/auth/google", None).await {
-                            let mut url = text(&v, "url");
-                            #[cfg(target_arch = "wasm32")]
-                            if let Some(origin) = web_sys::window().and_then(|w| w.location().origin().ok()) {
-                                url = format!("https://qebbuxixnqsqjuprfpyv.supabase.co/auth/v1/authorize?provider=google&redirect_to={}", origin);
-                            }
-                            #[cfg(target_arch = "wasm32")]
-                            if let Some(w) = web_sys::window() { let _ = w.location().set_href(&url); }
-                            #[cfg(not(target_arch = "wasm32"))]
-                            msg.set(format!("Open this link to continue with Google: {url}"));
-                        }
+                        let _ = document::eval("window.__midGoogle && window.__midGoogle()").await;
                     });
                 },
                     svg { width: "18", height: "18", view_box: "0 0 48 48", "aria-hidden": "true",
@@ -661,7 +679,7 @@ fn Explore() -> Element {
     let mut q = use_signal(String::new);
     let mut sort = use_signal(|| "visits".to_string());
     let mut cards = use_signal(Vec::<Value>::new);
-    let mut note = use_signal(|| "Loading…".to_string());
+    let mut note = use_signal(String::new);
     let load = move || {
         let api = (ctx.api)();
         let query = q();
@@ -714,7 +732,13 @@ fn Explore() -> Element {
                     }
                     div {
                         h3 { "{text(&card, \"name\")}" }
-                        p { class: "muted", "{text(&card, \"role\")} · {text(&card, \"city\")}" }
+                        p { class: "muted",
+                            {
+                                let role = text(&card, "role");
+                                let city = text(&card, "city");
+                                if role.is_empty() { city } else if city.is_empty() { role } else { format!("{role} · {city}") }
+                            }
+                        }
                         p { class: "stats", "{num(&card, \"visits\")} visits · {num(&card, \"likes\")} likes" }
                     }
                 }
@@ -760,12 +784,14 @@ fn Feed() -> Element {
         let _ = tick;
         reload();
     });
+    let slide_count = posts().len();
     use_effect(move || {
         let on = (ctx.session)().is_some();
+        let _ = slide_count;
         if on { ctx.now.set(None); }
         spawn(async move {
             let script = if on {
-                "document.body.classList.add('fm-swipe-on');document.querySelectorAll('audio,video').forEach(function(m){try{m.pause()}catch(e){}});var slides=[].slice.call(document.querySelectorAll('.fm-slide'));var io=new IntersectionObserver(function(entries){entries.forEach(function(en){var v=en.target.querySelector('video');if(!v)return;if(en.isIntersecting&&en.intersectionRatio>0.6){v.play().catch(function(){})}else{v.pause()}});},{threshold:[0.6]});slides.forEach(function(s){io.observe(s);s.onclick=function(e){if(e.target.closest('.fm-slide-rail'))return;var v=s.querySelector('video');if(!v)return;if(v.paused)v.play().catch(function(){});else v.pause();};});"
+                "document.body.classList.add('fm-swipe-on');document.querySelectorAll('audio').forEach(function(m){try{m.pause()}catch(e){}});document.querySelectorAll('iframe.mpx-yt').forEach(function(f){f.remove()});var slides=[].slice.call(document.querySelectorAll('.fm-slide'));var io=new IntersectionObserver(function(entries){entries.forEach(function(en){var v=en.target.querySelector('video');if(!v)return;if(en.isIntersecting&&en.intersectionRatio>0.6){v.muted=true;v.play().catch(function(){})}else{v.pause()}});},{threshold:[0.6]});slides.forEach(function(s){io.observe(s);s.onclick=function(e){if(e.target.closest('.fm-slide-rail'))return;var v=s.querySelector('video');if(!v)return;if(v.paused){v.play().catch(function(){});s.classList.remove('paused')}else{v.pause();s.classList.add('paused')}};});"
             } else {
                 "document.body.classList.remove('fm-swipe-on')"
             };
@@ -801,7 +827,8 @@ fn Feed() -> Element {
                         rsx! {
                             section { class: "fm-slide", "data-id": "{text(&post, \"id\")}",
                                 if media.1 == "vid" && !media.2.is_empty() {
-                                    video { class: "fm-slide-media", src: "{media.2}", playsinline: true, r#loop: true, preload: "metadata", autoplay: true, muted: false }
+                                    video { class: "fm-slide-media", src: "{media.2}", playsinline: true, r#loop: true, preload: "metadata", autoplay: true, muted: true }
+                                    span { class: "fm-play", "❚❚" }
                                 } else if (media.1 == "img" && !media.2.is_empty()) || !text(&post, "image").is_empty() {
                                     img { class: "fm-slide-media", src: if media.2.is_empty() { text(&post, "image") } else { media.2.clone() }, alt: "" }
                                 }
@@ -849,16 +876,34 @@ fn Feed() -> Element {
 }
 
 fn shop_buy_link(profile: &Value, item: &Value) -> String {
-    let phone = {
-        let shop = text(profile, "shopWhatsApp");
-        if shop.is_empty() { text(profile, "contactPhone") } else { shop }
-    };
-    let digits: String = phone.chars().filter(|c| c.is_ascii_digit()).collect();
-    let msg = format!("Hi, I want to buy {}", text(item, "name"));
-    if digits.is_empty() {
-        format!("https://wa.me/?text={}", msg.replace(' ', "%20"))
+    let mut raw = text(profile, "shopWhatsApp");
+    if raw.is_empty() { raw = text(profile, "contactPhone"); }
+    if raw.is_empty() {
+        if let Some(rows) = profile.get("channels").and_then(Value::as_array) {
+            for row in rows {
+                if text(row, "platform").to_lowercase().contains("whatsapp") {
+                    raw = text(row, "value");
+                    break;
+                }
+            }
+        }
+    }
+    let msg = format!("Hi, I want to buy {}", text(item, "name")).replace(' ', "%20");
+    let trimmed = raw.trim();
+    if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        let join = if trimmed.contains('?') { "&" } else { "?" };
+        return format!("{trimmed}{join}text={msg}");
+    }
+    let digits: String = trimmed.chars().filter(|c| c.is_ascii_digit()).collect();
+    let target = if digits.len() >= 8 {
+        digits
     } else {
-        format!("https://wa.me/{digits}?text={}", msg.replace(' ', "%20"))
+        trimmed.trim_start_matches('@').trim_start_matches("wa.me/").to_string()
+    };
+    if target.is_empty() {
+        format!("https://wa.me/?text={msg}")
+    } else {
+        format!("https://wa.me/{target}?text={msg}")
     }
 }
 
@@ -923,7 +968,7 @@ fn CommentBox(post_id: String) -> Element {
 fn Profile(slug: String) -> Element {
     let mut ctx = use_context::<Ctx>();
     let mut profile = use_signal(|| None::<Value>);
-    let mut note = use_signal(|| "Loading card…".to_string());
+    let mut note = use_signal(String::new);
     let mut ask = use_signal(String::new);
     use_effect({
         let slug = slug.clone();
@@ -933,6 +978,9 @@ fn Profile(slug: String) -> Element {
             spawn(async move {
                 match api.get(&format!("/api/profiles/{slug}"), None).await {
                     Ok(v) => {
+                        if v.get("intro").and_then(Value::as_bool) != Some(false) {
+                            let _ = document::eval("window.__midStarIntro && window.__midStarIntro(true)").await;
+                        }
                         if v.get("music").and_then(Value::as_bool) != Some(false) {
                             let song = v.get("song").cloned().filter(|s| !s.is_null());
                             let featured = song.or_else(|| {
@@ -959,9 +1007,9 @@ fn Profile(slug: String) -> Element {
     rsx! {
         p { class: "muted", "{note}" }
         if let Some(p) = profile() {
-            div { class: "card-page",
+            div { class: "card-page", "data-theme": "{text(&p, \"theme\")}", "data-cstyle": if text(&p, "cardStyle").is_empty() { "default".to_string() } else { text(&p, "cardStyle") },
             div { class: "pc-left",
-            article { class: "idcard", "data-theme": "{text(&p, \"theme\")}", "data-frame": "{text(&p, \"frame\")}",
+            article { class: "idcard", "data-theme": "{text(&p, \"theme\")}", "data-frame": "{text(&p, \"frame\")}", "data-shape": "{text(&p, \"avatarShape\")}",
                 div { class: "idcard-banner",
                     if !text(&p, "banner").is_empty() { img { src: "{text(&p, \"banner\")}", alt: "" } }
                     div { class: "foil" }
@@ -1017,7 +1065,7 @@ fn Profile(slug: String) -> Element {
                     if !text(&p, "bio").is_empty() { p { class: "bio", "{text(&p, \"bio\")}" } }
                     dl { class: "facts",
                         div { dt { "Based in" } dd { if text(&p, "city").is_empty() { "—" } else { "{text(&p, \"city\")}" } } }
-                        div { dt { "Their time" } dd { class: "mono", if text(&p, "timezone").is_empty() { "—" } else { "{text(&p, \"timezone\")}" } } }
+                        div { dt { "Their time" } dd { class: "mono", if text(&p, "timezone").is_empty() { "—" } else { "{text(&p, \"timezone\").replace('_', \" \")}" } } }
                     }
                     div { class: "mrz", "aria-hidden": "true",
                         span { "MAPLE ID {slug}" }
@@ -1338,7 +1386,7 @@ fn Studio() -> Element {
     let mut ctx = use_context::<Ctx>();
     let mut draft = use_signal(|| json!({}));
     let mut note = use_signal(String::new);
-    let mut tab = use_signal(|| "identity".to_string());
+    let mut tab = use_signal(|| "profile".to_string());
     use_effect(move || {
         if let Some(p) = (ctx.me)() { draft.set(p); }
     });
@@ -1346,6 +1394,10 @@ fn Studio() -> Element {
         return rsx! { h1 { "Studio" } p { "Log in to edit your card." } Link { to: Route::Login {}, class: "btn", "Log in" } };
     }
     let d = draft();
+    let style = {
+        let s = text(&d, "cardStyle");
+        if s.is_empty() { "default".to_string() } else { s }
+    };
     rsx! {
         div { class: "studio",
         div { class: "linkbar",
@@ -1358,100 +1410,258 @@ fn Studio() -> Element {
             }
         }
         div { class: "studio-grid",
-        form { id: "editor", class: "editor",
+        form { id: "editor", class: "editor", onsubmit: move |e| e.prevent_default(),
         nav { class: "tabs", role: "tablist", aria_label: "Editor sections",
-            button { class: if tab()=="profile" || tab()=="identity" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("profile".into()), i { class: "fa-regular fa-user" } " Profile" }
+            button { class: if tab()=="profile" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("profile".into()), i { class: "fa-regular fa-user" } " Profile" }
             button { class: if tab()=="links" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("links".into()), i { class: "fa-solid fa-link" } " Links" }
             button { class: if tab()=="look" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("look".into()), i { class: "fa-solid fa-palette" } " Look" }
-            button { class: if tab()=="extras" || tab()=="contact" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("extras".into()), i { class: "fa-solid fa-wand-magic-sparkles" } " Extras" }
+            button { class: if tab()=="extras" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("extras".into()), i { class: "fa-solid fa-wand-magic-sparkles" } " Extras" }
             button { class: if tab()=="shop" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("shop".into()), i { class: "fa-solid fa-bag-shopping" } " Shop & support" }
-            button { class: if tab()=="media" || tab()=="music" || tab()=="anime" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("media".into()), i { class: "fa-solid fa-compact-disc" } " Music & anime" }
+            button { class: if tab()=="media" { "tab active" } else { "tab" }, r#type: "button", role: "tab", onclick: move |_| tab.set("media".into()), i { class: "fa-solid fa-compact-disc" } " Music & anime" }
         }
         div { class: "tab-panel",
-            if tab()=="identity" || tab()=="profile" {
-                Field { label: "Name", value: text(&d, "name"), onchange: move |v| set_field(&mut draft, "name", v) }
-                Field { label: "Role", value: text(&d, "role"), onchange: move |v| set_field(&mut draft, "role", v) }
-                label { class: "field", span { "Bio" } textarea { value: "{text(&d, \"bio\")}", oninput: move |e| set_field(&mut draft, "bio", e.value()) } }
-                Field { label: "City", value: text(&d, "city"), onchange: move |v| set_field(&mut draft, "city", v) }
-                Field { label: "Country", value: text(&d, "country"), onchange: move |v| set_field(&mut draft, "country", v) }
-                Field { label: "Avatar URL", value: text(&d, "avatar"), onchange: move |v| set_field(&mut draft, "avatar", v) }
-                Field { label: "Banner URL", value: text(&d, "banner"), onchange: move |v| set_field(&mut draft, "banner", v) }
-                Field { label: "Status", value: text(&d, "statusText"), onchange: move |v| set_field(&mut draft, "statusText", v) }
-            }
-            if tab()=="links" {
-                PairList { label: "Games", rows: d.get("gaming").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "gaming", v) }
-                PairList { label: "Socials", rows: d.get("channels").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "channels", v) }
-            }
-            if tab()=="look" {
+            if tab()=="profile" {
                 fieldset {
-                    legend { "Card layout" }
-                    div { class: "layout-pick",
-                        for (id, label) in [("basic", "Basic"), ("deck", "Glass slides"), ("star", "Star"), ("builder", "Builder")] {
-                            button { class: if text(&d, "layout")==id || (id=="basic" && text(&d, "layout").is_empty()) { "btn btn-accent" } else { "btn" }, r#type: "button", onclick: move |_| set_field(&mut draft, "layout", id.to_string()), "{label}" }
-                        }
-                    }
+                    legend { "Identity" }
+                    Field { label: "Display name", value: text(&d, "name"), onchange: move |v| set_field(&mut draft, "name", v) }
+                    Field { label: "Tagline", value: text(&d, "role"), onchange: move |v| set_field(&mut draft, "role", v) }
+                    label { class: "field", span { "Bio" } textarea { value: "{text(&d, \"bio\")}", maxlength: "280", oninput: move |e| set_field(&mut draft, "bio", e.value()) } }
+                    Field { label: "Country", value: text(&d, "country"), onchange: move |v| set_field(&mut draft, "country", v) }
+                    Field { label: "City", value: text(&d, "city"), onchange: move |v| set_field(&mut draft, "city", v) }
+                    Field { label: "Status line", value: text(&d, "statusText"), onchange: move |v| set_field(&mut draft, "statusText", v) }
                 }
                 fieldset {
-                    legend { "Theme and colour" }
-                    div { class: "theme-grid",
-                        for (id, color) in [("flame","#ff6a3d"),("maple","#ff6a3d"),("autumn","#f59e0b"),("sunset","#fb7185"),("crimson","#ef4444"),("gold","#facc15"),("forest","#84cc16"),("ocean","#3b82f6"),("mono","#e5e7eb"),("midnight","#6366f1"),("ice","#67e8f9"),("matcha","#84cc16"),("rose","#fb7185"),("lava","#f97316"),("mint","#34d399"),("sand","#d6b98c"),("lime","#a3e635"),("sky","#38bdf8"),("neon","#22d3ee"),("coral","#fb7185"),("toxic","#a3e635"),("ruby","#ef4444"),("sapphire","#3b82f6"),("amber","#f59e0b"),("storm","#94a3b8"),("bubblegum","#f472b6"),("cocoa","#a16207"),("retro","#f97316"),("tropical","#14b8a6")] {
-                            button { r#type: "button", style: "background:{color}", onclick: move |_| set_field(&mut draft, "theme", id.to_string()), "{id}" }
-                        }
-                    }
-                    Field { label: "Accent", value: text(&d, "accent"), onchange: move |v| set_field(&mut draft, "accent", v) }
-                }
-                fieldset {
-                    legend { "Card style" }
-                    div { class: "layout-pick",
-                        for id in ["classic", "neon", "outline", "solid", "tinted", "bubble"] {
-                            button { class: if text(&d, "cardStyle")==id { "btn btn-accent" } else { "btn" }, r#type: "button", onclick: move |_| set_field(&mut draft, "cardStyle", id.to_string()), "{id}" }
-                        }
-                    }
-                    Field { label: "Frame", value: text(&d, "frame"), onchange: move |v| set_field(&mut draft, "frame", v) }
-                    Field { label: "Avatar decoration", value: text(&d, "avatarDeco"), onchange: move |v| set_field(&mut draft, "avatarDeco", v) }
-                    Field { label: "Card tag", value: text(&d, "cardTag"), onchange: move |v| set_field(&mut draft, "cardTag", v) }
-                }
-            }
-            if tab()=="music" || tab()=="media" {
-                Field { label: "Featured YouTube or song link", value: text(&d, "spotify"), onchange: move |v| set_field(&mut draft, "spotify", v) }
-                Field { label: "Music section title", value: text(&d, "musicTitle"), onchange: move |v| set_field(&mut draft, "musicTitle", v) }
-                MusicEditor { items: d.get("musicLikes").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "musicLikes", v) }
-            }
-            if tab()=="anime" || tab()=="media" {
-                AnimeEditor { items: d.get("anime").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "anime", v) }
-            }
-            if tab()=="shop" {
-                fieldset {
-                    legend { "Seller shop" }
-                    label { class: "row", input { r#type: "checkbox", checked: d.get("shopEnabled").and_then(Value::as_bool).unwrap_or(false), onchange: move |e| set_value(&mut draft, "shopEnabled", json!(e.checked())) } "Show my shop on my card" }
-                    Field { label: "Shop name", value: text(&d, "shopTitle"), onchange: move |v| set_field(&mut draft, "shopTitle", v) }
-                    Field { label: "Shop note", value: text(&d, "shopNote"), onchange: move |v| set_field(&mut draft, "shopNote", v) }
-                    Field { label: "Currency", value: text(&d, "currency"), onchange: move |v| set_field(&mut draft, "currency", v) }
-                    Field { label: "Seller WhatsApp", value: text(&d, "shopWhatsApp"), onchange: move |v| set_field(&mut draft, "shopWhatsApp", v) }
-                    Field { label: "Donate link", value: text(&d, "donate"), onchange: move |v| set_field(&mut draft, "donate", v) }
-                    ShopEditor { items: d.get("products").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "products", v) }
-                }
-            }
-            if tab()=="contact" || tab()=="extras" {
-                fieldset {
-                    legend { "Card features" }
-                    for (key, label) in [("showLove","Show the love button"),("showVisits","Show visit counter"),("showTime","Show local time"),("showReactions","Show reactions"),("intro","Star zoom intro when the card opens"),("music","Show the music player"),("musicAuto","Start the song automatically")] {
-                        label { class: "row",
-                            input { r#type: "checkbox", checked: d.get(key).and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, key, json!(e.checked())) }
-                            "{label}"
-                        }
-                    }
+                    legend { "Photos" }
+                    Field { label: "Profile picture URL", value: text(&d, "avatar"), onchange: move |v| set_field(&mut draft, "avatar", v) }
+                    input { r#type: "file", "data-photo": "avatar", accept: "image/jpeg,image/png,image/gif,image/webp", onchange: move |_| {
+                        let token = (ctx.session)().map(|s| s.access_token).unwrap_or_default();
+                        spawn(async move {
+                            let script = format!("(async function(){{var i=document.querySelector('#editor input[data-photo=avatar]');var f=i&&i.files&&i.files[0];if(!f)return '';return await window.__midUpload(f, {}, 'img');}})()", serde_json::to_string(&token).unwrap_or_else(|_| "\"\"".into()));
+                            if let Ok(v) = document::eval(&script).await {
+                                let url = v.as_str().unwrap_or("").to_string();
+                                if !url.is_empty() { set_field(&mut draft, "avatar", url); }
+                            }
+                        });
+                    } }
+                    Field { label: "Banner URL", value: text(&d, "banner"), onchange: move |v| set_field(&mut draft, "banner", v) }
                 }
                 fieldset {
                     legend { "Contact" }
                     Field { label: "Phone", value: text(&d, "contactPhone"), onchange: move |v| set_field(&mut draft, "contactPhone", v) }
                     Field { label: "Email", value: text(&d, "contactEmail"), onchange: move |v| set_field(&mut draft, "contactEmail", v) }
-                    Field { label: "Footer", value: text(&d, "footerText"), onchange: move |v| set_field(&mut draft, "footerText", v) }
+                }
+                fieldset {
+                    legend { "Community" }
+                    label { class: "toggle",
+                        input { r#type: "checkbox", checked: d.get("listed").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "listed", json!(e.checked())) }
+                        span {}
+                        " Show my card in the creator list"
+                    }
+                }
+                fieldset {
+                    legend { "Online hours" }
+                    Field { label: "From", value: text(&d, "openTime"), onchange: move |v| set_field(&mut draft, "openTime", v) }
+                    Field { label: "Until", value: text(&d, "closeTime"), onchange: move |v| set_field(&mut draft, "closeTime", v) }
+                }
+            }
+            if tab()=="links" {
+                fieldset {
+                    legend { "Socials & channels" }
+                    PairList { label: "Socials", rows: d.get("channels").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "channels", v) }
+                }
+                fieldset {
+                    legend { "Game IDs" }
+                    label { class: "toggle",
+                        input { r#type: "checkbox", checked: d.get("openGame").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "openGame", json!(e.checked())) }
+                        span {}
+                        " Open the game after someone copies an ID"
+                    }
+                    PairList { label: "Games", rows: d.get("gaming").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "gaming", v) }
+                }
+                fieldset {
+                    legend { "Support & donations" }
+                    Field { label: "Donation link", value: text(&d, "donate"), onchange: move |v| set_field(&mut draft, "donate", v) }
+                    Field { label: "Button text", value: text(&d, "donateLabel"), onchange: move |v| set_field(&mut draft, "donateLabel", v) }
+                }
+            }
+            if tab()=="look" {
+                fieldset {
+                    legend { "Card layout" }
+                    div { class: "layout-pick",
+                        for (id, label) in [("basic", "Basic"), ("deck", "Glass slides"), ("star", "Star"), ("builder", "Free canvas")] {
+                            button { class: if text(&d, "layout")==id || (id=="basic" && text(&d, "layout").is_empty()) { "btn btn-accent" } else { "btn" }, r#type: "button", onclick: move |_| set_field(&mut draft, "layout", id.to_string()), "{label}" }
+                        }
+                    }
+                }
+                fieldset {
+                    legend { "Theme" }
+                    div { class: "theme-grid",
+                        for (id, color) in [("flame","#ff6a3d"),("maple","#ff6a3d"),("autumn","#f59e0b"),("sunset","#fb7185"),("crimson","#ef4444"),("gold","#facc15"),("forest","#84cc16"),("ocean","#3b82f6"),("mono","#e5e7eb"),("midnight","#6366f1"),("ice","#22d3ee"),("matcha","#a3b18a"),("rose","#f4a6b7"),("lava","#ff3b00"),("mint","#6ee7b7"),("sand","#d6a76a"),("lime","#c6ff00"),("sky","#38bdf8"),("neon","#ff2bd6"),("coral","#ff7e67"),("toxic","#39ff14"),("ruby","#e11d48"),("sapphire","#2563eb"),("amber","#ffb000"),("storm","#94a3b8"),("bubblegum","#ff77e9"),("cocoa","#c08a5b"),("retro","#ff6ec7"),("tropical","#00d4aa")] {
+                            button { class: if text(&d, "theme")==id { "on" } else { "" }, r#type: "button", style: "background:{color}", onclick: move |_| set_field(&mut draft, "theme", id.to_string()), "{id}" }
+                        }
+                    }
+                    label { class: "toggle",
+                        input { r#type: "checkbox", checked: d.get("bgFx").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "bgFx", json!(e.checked())) }
+                        span {}
+                        " Animated theme background"
+                    }
+                }
+                fieldset {
+                    legend { "Card style" }
+                    div { class: "layout-pick",
+                        for (id, label) in [("default", "Default"), ("outline", "Outline"), ("solid", "Solid"), ("neon", "Neon"), ("bubble", "Bubble"), ("tinted", "Tinted")] {
+                            button { class: if style==id { "btn btn-accent" } else { "btn" }, r#type: "button", onclick: move |_| set_field(&mut draft, "cardStyle", id.to_string()), "{label}" }
+                        }
+                    }
+                    label { class: "toggle",
+                        input { r#type: "checkbox", checked: d.get("liquidGlass").and_then(Value::as_bool) == Some(true), onchange: move |e| set_value(&mut draft, "liquidGlass", json!(e.checked())) }
+                        span {}
+                        " Clear glass look"
+                    }
+                    Field { label: "Frost", value: d.get("glassBlur").map(|v| v.to_string()).unwrap_or_else(|| "14".into()), onchange: move |v: String| set_value(&mut draft, "glassBlur", json!(v.parse::<i64>().unwrap_or(14))) }
+                }
+                fieldset {
+                    legend { "Card frame" }
+                    div { class: "layout-pick",
+                        button { class: if text(&d, "frame").is_empty() { "btn btn-accent" } else { "btn" }, r#type: "button", onclick: move |_| set_field(&mut draft, "frame", String::new()), "None" }
+                        for id in ["dragon", "phoenix", "celestial", "tech", "cyber", "reactor", "neon", "kitty", "cloudkitty", "starbunny", "mooncat", "garden"] {
+                            button { class: if text(&d, "frame")==id { "btn btn-accent" } else { "btn" }, r#type: "button", onclick: move |_| set_field(&mut draft, "frame", id.to_string()), "{id}" }
+                        }
+                    }
+                }
+                fieldset {
+                    legend { "Star look" }
+                    Field { label: "Main colour", value: text(&d, "accent"), onchange: move |v| set_field(&mut draft, "accent", v) }
+                    Field { label: "Glow colour", value: text(&d, "accent2"), onchange: move |v| set_field(&mut draft, "accent2", v) }
+                    Field { label: "Card tag", value: text(&d, "cardTag"), onchange: move |v| set_field(&mut draft, "cardTag", v) }
+                    Field { label: "Footer text", value: text(&d, "footerText"), onchange: move |v| set_field(&mut draft, "footerText", v) }
+                    label { class: "field", span { "Profile picture shape" }
+                        select { value: if text(&d, "avatarShape").is_empty() { "circle".to_string() } else { text(&d, "avatarShape") }, onchange: move |e| set_field(&mut draft, "avatarShape", e.value()),
+                            option { value: "circle", "Circle" }
+                            option { value: "rounded", "Rounded square" }
+                            option { value: "square", "Square" }
+                        }
+                    }
+                    label { class: "field", span { "Online badge" }
+                        select { value: if text(&d, "statusMode").is_empty() { "auto".to_string() } else { text(&d, "statusMode") }, onchange: move |e| set_field(&mut draft, "statusMode", e.value()),
+                            option { value: "auto", "Automatic" }
+                            option { value: "online", "Always online" }
+                            option { value: "offline", "Always offline" }
+                            option { value: "hidden", "Hide it" }
+                        }
+                    }
+                    label { class: "field", span { "Avatar decoration" }
+                        select { value: text(&d, "avatarDeco"), onchange: move |e| set_field(&mut draft, "avatarDeco", e.value()),
+                            option { value: "", "None" }
+                            for id in ["neon", "holo", "dots", "sparkle", "ears", "halo", "wreath", "glitch"] {
+                                option { value: "{id}", "{id}" }
+                            }
+                        }
+                    }
+                }
+            }
+            if tab()=="extras" {
+                fieldset {
+                    legend { "Sounds" }
+                    label { class: "toggle",
+                        input { r#type: "checkbox", checked: d.get("sfx").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "sfx", json!(e.checked())) }
+                        span {}
+                        " Card sounds"
+                    }
+                }
+                fieldset {
+                    legend { "Card features" }
+                    for (key, label) in [("showLove","Show the love button"),("showVisits","Show visit counter"),("showTime","Show my local time"),("showReactions","Show reaction buttons"),("showCta","Show Create your own button"),("intro","Star zoom intro when the card opens"),("confetti","Star burst after the intro"),("grid","Background grid")] {
+                        label { class: "toggle",
+                            input { r#type: "checkbox", checked: d.get(key).and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, key, json!(e.checked())) }
+                            span {}
+                            "{label}"
+                        }
+                    }
+                }
+                fieldset {
+                    legend { "Badge display" }
+                    label { class: "toggle",
+                        input { r#type: "radio", name: "badgeMode", checked: text(&d, "badgeMode") != "cycle", onchange: move |_| set_field(&mut draft, "badgeMode", "all".into()) }
+                        span {}
+                        " All at once, side by side"
+                    }
+                    label { class: "toggle",
+                        input { r#type: "radio", name: "badgeMode", checked: text(&d, "badgeMode") == "cycle", onchange: move |_| set_field(&mut draft, "badgeMode", "cycle".into()) }
+                        span {}
+                        " One by one"
+                    }
+                    Field { label: "Seconds between badges", value: d.get("badgeSpeed").map(|v| v.to_string()).unwrap_or_else(|| "2.6".into()), onchange: move |v: String| set_value(&mut draft, "badgeSpeed", json!(v.parse::<f64>().unwrap_or(2.6))) }
+                }
+                fieldset {
+                    legend { "Visitor controls" }
+                    label { class: "toggle",
+                        input { r#type: "checkbox", checked: d.get("themeSwitch").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "themeSwitch", json!(e.checked())) }
+                        span {}
+                        " Let visitors switch theme"
+                    }
+                    label { class: "toggle",
+                        input { r#type: "checkbox", checked: d.get("langSwitch").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "langSwitch", json!(e.checked())) }
+                        span {}
+                        " Show the language selector"
+                    }
+                }
+            }
+            if tab()=="shop" {
+                fieldset {
+                    legend { "Seller shop" }
+                    label { class: "toggle",
+                        input { r#type: "checkbox", checked: d.get("shopEnabled").and_then(Value::as_bool)==Some(true), onchange: move |e| set_value(&mut draft, "shopEnabled", json!(e.checked())) }
+                        span {}
+                        " Show my shop on my card"
+                    }
+                    Field { label: "Shop name", value: text(&d, "shopTitle"), onchange: move |v| set_field(&mut draft, "shopTitle", v) }
+                    Field { label: "Currency", value: text(&d, "currency"), onchange: move |v| set_field(&mut draft, "currency", v) }
+                    Field { label: "Seller WhatsApp", value: text(&d, "shopWhatsApp"), onchange: move |v| set_field(&mut draft, "shopWhatsApp", v) }
+                    Field { label: "Note for buyers", value: text(&d, "shopNote"), onchange: move |v| set_field(&mut draft, "shopNote", v) }
+                    ShopEditor { items: d.get("products").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "products", v) }
+                }
+            }
+            if tab()=="media" {
+                fieldset {
+                    legend { "Bottom music player" }
+                    label { class: "toggle",
+                        input { r#type: "checkbox", checked: d.get("music").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "music", json!(e.checked())) }
+                        span {}
+                        " Show the music player"
+                    }
+                    Field { label: "Featured track", value: text(&d, "spotify"), onchange: move |v| set_field(&mut draft, "spotify", v) }
+                    label { class: "toggle",
+                        input { r#type: "checkbox", checked: d.get("musicAuto").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "musicAuto", json!(e.checked())) }
+                        span {}
+                        " Start the song automatically"
+                    }
+                    label { class: "toggle",
+                        input { r#type: "checkbox", checked: d.get("lyrics").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "lyrics", json!(e.checked())) }
+                        span {}
+                        " Show lyrics"
+                    }
+                }
+                fieldset {
+                    legend { "Music I like" }
+                    Field { label: "Section title", value: text(&d, "musicTitle"), onchange: move |v| set_field(&mut draft, "musicTitle", v) }
+                    MusicEditor { items: d.get("musicLikes").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "musicLikes", v) }
+                }
+                fieldset {
+                    legend { "Anime" }
+                    label { class: "toggle",
+                        input { r#type: "checkbox", checked: d.get("animeOn").and_then(Value::as_bool) != Some(false), onchange: move |e| set_value(&mut draft, "animeOn", json!(e.checked())) }
+                        span {}
+                        " Show my Anime section"
+                    }
+                    Field { label: "Section title", value: text(&d, "animeTitle"), onchange: move |v| set_field(&mut draft, "animeTitle", v) }
+                    AnimeEditor { items: d.get("anime").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "anime", v) }
                 }
             }
             p { class: "err", "{note}" }
-            div { class: "row",
-                button { class: "btn", onclick: move |_| {
+            div { class: "savebar",
+                span { class: "save-state", "Publish your card" }
+                button { class: "btn btn-accent", r#type: "button", onclick: move |_| {
                     let api = (ctx.api)();
                     let s = (ctx.session)();
                     let body = draft();
@@ -1463,25 +1673,38 @@ fn Studio() -> Element {
                     });
                 }, "Publish" }
                 Link { to: Route::Builder {}, class: "btn ghost", "Open builder" }
-                Link { to: Route::Inbox {}, class: "btn ghost", "Anonymous inbox" }
-                Link { to: Route::Manage {}, class: "btn ghost", "Seller tools" }
-                if (ctx.me)().and_then(|p| p.get("slug").and_then(Value::as_str).map(|s| s=="maple")).unwrap_or(false) || mid_core::is_owner_email(&(ctx.session)().map(|s| s.email).unwrap_or_default()) {
-                    Link { to: Route::Reports {}, class: "btn ghost", "Reports and badges" }
-                }
             }
         }
         }
         aside { class: "preview",
-            p { class: "eyebrow", "Preview" }
-            div { class: "card-page",
-                article { class: "idcard",
-                    div { class: "idcard-banner" }
-                    div { class: "idcard-body",
-                        div { class: "who",
-                            h1 { "{text(&d, \"name\")}" }
-                            p { "{text(&d, \"role\")}" }
+            p { class: "eyebrow", "Live preview" }
+            div { id: "preview",
+                div { class: "preview-inner", "data-theme": "{text(&d, \"theme\")}", "data-cstyle": "{style}",
+                    div { class: "card-page",
+                        article { class: "idcard", "data-theme": "{text(&d, \"theme\")}", "data-frame": "{text(&d, \"frame\")}",
+                            div { class: "idcard-banner",
+                                if !text(&d, "banner").is_empty() { img { src: "{text(&d, \"banner\")}", alt: "" } }
+                                div { class: "foil" }
+                            }
+                            div { class: "idcard-body",
+                                div { class: "idcard-head",
+                                    div { class: "avatar",
+                                        div { class: "avatar-inner",
+                                            if text(&d, "avatar").is_empty() { span { "{text(&d, \"name\").chars().next().unwrap_or('M')}" } } else { img { src: "{text(&d, \"avatar\")}", alt: "" } }
+                                        }
+                                    }
+                                    div { class: "who",
+                                        h1 { "{text(&d, \"name\")}" }
+                                        p { "{text(&d, \"role\")}" }
+                                    }
+                                }
+                                p { class: "bio", "{text(&d, \"bio\")}" }
+                                dl { class: "facts",
+                                    div { dt { "Based in" } dd { "{text(&d, \"city\")}" } }
+                                    div { dt { "Their time" } dd { "{text(&d, \"timezone\").replace('_', \" \")}" } }
+                                }
+                            }
                         }
-                        p { class: "bio", "{text(&d, \"bio\")}" }
                     }
                 }
             }
@@ -1543,6 +1766,9 @@ fn PairList(label: String, rows: Value, onchange: EventHandler<Value>) -> Elemen
             list.set(next.clone());
             onchange.call(json!(next));
         }, "Add" }
+        if list().is_empty() {
+            p { class: "hint", "Nothing added yet. Tap Add." }
+        }
     }
 }
 
@@ -1550,6 +1776,11 @@ fn PairList(label: String, rows: Value, onchange: EventHandler<Value>) -> Elemen
 fn MusicEditor(items: Value, onchange: EventHandler<Value>) -> Element {
     let ctx = use_context::<Ctx>();
     let mut list = use_signal(|| items.as_array().cloned().unwrap_or_default());
+    let incoming = items.clone();
+    use_effect(move || {
+        let next = incoming.as_array().cloned().unwrap_or_default();
+        if list() != next { list.set(next); }
+    });
     let mut link = use_signal(String::new);
     rsx! {
         h3 { "Music I like" }
@@ -1591,6 +1822,11 @@ fn MusicEditor(items: Value, onchange: EventHandler<Value>) -> Element {
 #[component]
 fn ShopEditor(items: Value, onchange: EventHandler<Value>) -> Element {
     let mut list = use_signal(|| items.as_array().cloned().unwrap_or_default());
+    let incoming = items.clone();
+    use_effect(move || {
+        let next = incoming.as_array().cloned().unwrap_or_default();
+        if list() != next { list.set(next); }
+    });
     let mut name = use_signal(String::new);
     let mut price = use_signal(String::new);
     rsx! {
@@ -1617,6 +1853,11 @@ fn ShopEditor(items: Value, onchange: EventHandler<Value>) -> Element {
 fn AnimeEditor(items: Value, onchange: EventHandler<Value>) -> Element {
     let ctx = use_context::<Ctx>();
     let mut list = use_signal(|| items.as_array().cloned().unwrap_or_default());
+    let incoming = items.clone();
+    use_effect(move || {
+        let next = incoming.as_array().cloned().unwrap_or_default();
+        if list() != next { list.set(next); }
+    });
     let mut q = use_signal(String::new);
     let mut hits = use_signal(Vec::<Value>::new);
     rsx! {
@@ -1657,8 +1898,12 @@ fn AnimeEditor(items: Value, onchange: EventHandler<Value>) -> Element {
 fn Messages() -> Element {
     let ctx = use_context::<Ctx>();
     let mut threads = use_signal(Vec::<Value>::new);
+    let mut groups = use_signal(Vec::<Value>::new);
     let mut note = use_signal(String::new);
     let mut group = use_signal(String::new);
+    let mut members = use_signal(String::new);
+    let mut start_slug = use_signal(String::new);
+    let nav = use_navigator();
     use_effect(move || {
         let api = (ctx.api)();
         let s = (ctx.session)();
@@ -1667,24 +1912,55 @@ fn Messages() -> Element {
                 Ok(v) => threads.set(v.get("threads").and_then(Value::as_array).cloned().unwrap_or_default()),
                 Err(e) => note.set(e.message),
             }
+            if let Ok(v) = api.get("/api/groups", s.as_ref()).await {
+                groups.set(v.get("groups").and_then(Value::as_array).cloned().unwrap_or_default());
+            }
         });
     });
     rsx! {
         div { class: "wa",
             div { class: "wa-list",
-                h1 { "Chats" }
+                div { class: "wa-head",
+                    h1 { "Chats" }
+                }
                 p { class: "err", "{note}" }
-                div { class: "wa-bar",
+                div { class: "wa-new",
+                    input { placeholder: "Card link, e.g. maple", value: "{start_slug}", oninput: move |e| start_slug.set(e.value()) }
+                    button { class: "btn btn-sm btn-accent", r#type: "button", onclick: move |_| {
+                        let slug = start_slug().trim().trim_start_matches('/').to_lowercase();
+                        if !slug.is_empty() { nav.push(Route::Thread { slug }); }
+                    }, "Chat" }
+                }
+                div { class: "wa-new",
                     input { placeholder: "New group name", value: "{group}", oninput: move |e| group.set(e.value()) }
-                    button { class: "btn btn-sm", onclick: move |_| {
+                    input { placeholder: "Friend links, comma separated", value: "{members}", oninput: move |e| members.set(e.value()) }
+                    button { class: "btn btn-sm", r#type: "button", onclick: move |_| {
+                        let api = (ctx.api)();
+                        let s = (ctx.session)();
                         let name = group();
-                        if name.trim().is_empty() { return; }
+                        let people: Vec<String> = members().split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
                         spawn(async move {
-                            let script = format!("(function(){{var g=JSON.parse(localStorage.getItem('mid.groups')||'[]');g.push({{name:{},members:[]}});localStorage.setItem('mid.groups', JSON.stringify(g));}})()", serde_json::to_string(&name).unwrap_or_else(|_| "\"\"".into()));
-                            let _ = document::eval(&script).await;
+                            match api.post("/api/groups", s.as_ref(), json!({"name": name, "members": people})).await {
+                                Ok(v) => {
+                                    let id = text(&v, "id");
+                                    if !id.is_empty() { nav.push(Route::GroupThread { id }); }
+                                }
+                                Err(e) => note.set(e.message),
+                            }
                         });
                     }, "Group" }
                 }
+                p { class: "wa-label", "Groups" }
+                for g in groups() {
+                    Link { to: Route::GroupThread { id: text(&g, "id") }, class: "fm-thr",
+                        span { class: "fm-av", "G" }
+                        div { class: "tx",
+                            strong { "{text(&g, \"name\")}" }
+                            p { class: "ls", "Group chat" }
+                        }
+                    }
+                }
+                p { class: "wa-label", "Direct" }
                 for t in threads() {
                     Link { to: Route::Thread { slug: text(&t, "slug") }, class: "fm-thr",
                         span { class: "fm-av", "{text(&t, \"name\").chars().next().unwrap_or('M')}" }
@@ -1696,7 +1972,7 @@ fn Messages() -> Element {
                 }
             }
             div { class: "wa-thread",
-                p { class: "fm-empty", "Pick a chat. Voice notes, video notes, stickers, and calls are inside each conversation." }
+                p { class: "fm-empty", "Pick a chat, or start one with a card link." }
             }
         }
     }
@@ -1708,6 +1984,9 @@ fn Thread(slug: String) -> Element {
     let mut messages = use_signal(Vec::<Value>::new);
     let mut draft = use_signal(String::new);
     let mut note = use_signal(String::new);
+    let mut friends = use_signal(|| false);
+    let mut room = use_signal(String::new);
+    let mut title = use_signal(String::new);
     let slug_load = slug.clone();
     use_effect(move || {
         let api = (ctx.api)();
@@ -1715,136 +1994,235 @@ fn Thread(slug: String) -> Element {
         let slug = slug_load.clone();
         spawn(async move {
             match api.get(&format!("/api/forum/dms/{slug}"), s.as_ref()).await {
+                Ok(v) => {
+                    messages.set(v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default());
+                    friends.set(v.get("friends").and_then(Value::as_bool) == Some(true));
+                    room.set(text(&v, "room"));
+                    title.set(text(&v, "name"));
+                }
+                Err(e) => note.set(e.message),
+            }
+        });
+    });
+    let mut call = use_signal(|| "".to_string());
+    let shown = if title().is_empty() { slug.clone() } else { title() };
+    rsx! {
+        div { class: "wa",
+            div { class: "wa-list",
+                Link { to: Route::Messages {}, class: "btn btn-sm", "All chats" }
+            }
+            div { class: "wa-thread",
+                div { class: "wa-head",
+                    span { class: "fm-av", "{shown.chars().next().unwrap_or('M')}" }
+                    h2 { "{shown}" }
+                    if friends() {
+                        button { class: "btn btn-sm", r#type: "button", aria_label: "Voice call", onclick: move |_| call.set("audio".into()), i { class: "fa-solid fa-phone" } }
+                        button { class: "btn btn-sm", r#type: "button", aria_label: "Video call", onclick: move |_| call.set("video".into()), i { class: "fa-solid fa-video" } }
+                    } else {
+                        span { class: "muted", "Calls open after you are both friends in this chat." }
+                    }
+                }
+                div { class: "wa-msgs",
+                    p { class: "err", "{note}" }
+                    for m in messages() {
+                        ChatBubble { body: text(&m, "body"), mine: m.get("mine").and_then(Value::as_bool)==Some(true) }
+                    }
+                }
+                ChatBar { draft, slug: slug.clone(), group: String::new(), messages }
+            }
+        }
+        if !call().is_empty() {
+            CallSheet { kind: call(), room: room(), onclose: move |_| call.set(String::new()) }
+        }
+    }
+}
+
+#[component]
+fn GroupThread(id: String) -> Element {
+    let ctx = use_context::<Ctx>();
+    let mut messages = use_signal(Vec::<Value>::new);
+    let mut draft = use_signal(String::new);
+    let mut note = use_signal(String::new);
+    let id_load = id.clone();
+    use_effect(move || {
+        let api = (ctx.api)();
+        let s = (ctx.session)();
+        let id = id_load.clone();
+        spawn(async move {
+            match api.get(&format!("/api/groups/{id}/messages"), s.as_ref()).await {
                 Ok(v) => messages.set(v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default()),
                 Err(e) => note.set(e.message),
             }
         });
     });
-    let friend = !messages().is_empty();
-    let mut call = use_signal(|| "".to_string());
+    let mut call = use_signal(|| false);
+    let room = format!("group:{id}");
     rsx! {
         div { class: "wa",
-            div { class: "wa-list",
-                Link { to: Route::Messages {}, class: "btn btn-sm", "All chats" }
-                h2 { "{slug}" }
-                if friend {
-                    div { class: "row",
-                        button { class: "btn btn-sm", onclick: move |_| call.set("audio".into()), i { class: "fa-solid fa-phone" } " Call" }
-                        button { class: "btn btn-sm", onclick: move |_| call.set("video".into()), i { class: "fa-solid fa-video" } " Video" }
-                        button { class: "btn btn-sm", onclick: move |_| call.set("group".into()), "Group call" }
-                    }
-                } else {
-                    p { class: "muted", "Calls open after you are friends in this chat." }
-                }
-            }
             div { class: "wa-thread",
+                div { class: "wa-head",
+                    Link { to: Route::Messages {}, class: "btn btn-sm", "Back" }
+                    h2 { "Group" }
+                    button { class: "btn btn-sm", r#type: "button", onclick: move |_| call.set(true), i { class: "fa-solid fa-video" } " Group call" }
+                }
                 div { class: "wa-msgs",
                     p { class: "err", "{note}" }
                     for m in messages() {
-                        {
-                            let body = text(&m, "body");
-                            let mine = m.get("mine").and_then(Value::as_bool)==Some(true);
-                            let media_src = body.trim_start_matches("[[aud:").trim_start_matches("[[vid:").trim_start_matches("[[img:").trim_end_matches("]]").to_string();
-                            rsx! {
-                                div { class: if mine { "wa-b me" } else { "wa-b" },
-                                    if body.starts_with("[[aud:") {
-                                        audio { controls: true, src: "{media_src}" }
-                                    } else if body.starts_with("[[vid:") {
-                                        video { controls: true, src: "{media_src}", playsinline: true }
-                                    } else if body.starts_with("[[img:") {
-                                        img { src: "{media_src}", alt: "" }
-                                    } else {
-                                        "{body}"
-                                    }
-                                }
-                            }
-                        }
+                        ChatBubble { body: text(&m, "body"), mine: m.get("mine").and_then(Value::as_bool)==Some(true) }
                     }
                 }
-                div { class: "wa-bar",
-                    for sticker in ["⭐", "🔥", "😂", "❤️", "👍"] {
-                        button { class: "btn btn-sm", onclick: {
-                            let slug = slug.clone();
-                            move |_| {
-                                let api = (ctx.api)();
-                                let s = (ctx.session)();
-                                let slug = slug.clone();
-                                let body = sticker.to_string();
-                                spawn(async move {
-                                    let _ = api.post(&format!("/api/forum/dms/{slug}"), s.as_ref(), json!({"body": body})).await;
-                                    if let Ok(v) = api.get(&format!("/api/forum/dms/{slug}"), s.as_ref()).await {
-                                        messages.set(v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default());
-                                    }
-                                });
-                            }
-                        }, "{sticker}" }
-                    }
-                    button { class: "btn btn-sm", title: "Voice note", onclick: {
-                        let slug = slug.clone();
-                        move |_| { send_note(ctx, slug.clone(), false, messages); }
-                    }, i { class: "fa-solid fa-microphone" } }
-                    button { class: "btn btn-sm", title: "Video note", onclick: {
-                        let slug = slug.clone();
-                        move |_| { send_note(ctx, slug.clone(), true, messages); }
-                    }, i { class: "fa-solid fa-video" } }
-                    input { value: "{draft}", oninput: move |e| draft.set(e.value()), placeholder: "Message" }
-                    button { class: "btn btn-accent", onclick: {
-                        let slug = slug.clone();
-                        move |_| {
-                            let api = (ctx.api)();
-                            let s = (ctx.session)();
-                            let slug = slug.clone();
-                            let body = draft();
-                            spawn(async move {
-                                let _ = api.post(&format!("/api/forum/dms/{slug}"), s.as_ref(), json!({"body": body})).await;
-                                draft.set(String::new());
-                                if let Ok(v) = api.get(&format!("/api/forum/dms/{slug}"), s.as_ref()).await {
-                                    messages.set(v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default());
-                                }
-                            });
-                        }
-                    }, "Send" }
-                }
+                ChatBar { draft, slug: String::new(), group: id.clone(), messages }
             }
         }
-        if !call().is_empty() {
-            div { class: "sheet", onclick: move |_| call.set(String::new()),
-                div { class: "sheet-card",
-                    h2 { if call()=="video" { "Video call" } else if call()=="group" { "Group call" } else { "Voice call" } }
-                    p { "Calling {slug}. Only friends in this chat can call." }
-                    button { class: "btn", onclick: move |_| {
-                        let video = call() != "audio";
-                        spawn(async move {
-                            let script = format!("navigator.mediaDevices.getUserMedia({{audio:true,video:{video}}}).then(function(s){{window.__midCall=s}}).catch(function(){{}}) ");
-                            let _ = document::eval(&script).await;
-                        });
-                    }, "Start" }
-                    button { class: "btn ghost", onclick: move |_| call.set(String::new()), "End" }
-                }
+        if call() {
+            CallSheet { kind: "video".to_string(), room, onclose: move |_| call.set(false) }
+        }
+    }
+}
+
+#[component]
+fn ChatBubble(body: String, mine: bool) -> Element {
+    let media = if body.starts_with("[[aud:") || body.starts_with("[[vid:") || body.starts_with("[[img:") {
+        body.trim_start_matches("[[aud:").trim_start_matches("[[vid:").trim_start_matches("[[img:").trim_end_matches("]]").to_string()
+    } else { String::new() };
+    rsx! {
+        div { class: if mine { "wa-b me" } else { "wa-b" },
+            if body.starts_with("[[aud:") {
+                audio { controls: true, src: "{media}" }
+            } else if body.starts_with("[[vid:") {
+                video { controls: true, src: "{media}", playsinline: true }
+            } else if body.starts_with("[[img:") {
+                img { src: "{media}", alt: "" }
+            } else {
+                "{body}"
             }
         }
     }
 }
 
-fn send_note(ctx: Ctx, slug: String, video: bool, mut messages: Signal<Vec<Value>>) {
+#[component]
+fn ChatBar(mut draft: Signal<String>, slug: String, group: String, mut messages: Signal<Vec<Value>>) -> Element {
+    let ctx = use_context::<Ctx>();
+    let mut recording = use_signal(|| false);
+    rsx! {
+        div { class: "wa-bar",
+            for sticker in ["⭐", "🔥", "😂", "❤️", "👍", "🍁"] {
+                button { class: "wa-sticker", r#type: "button", onclick: {
+                    let slug = slug.clone();
+                    let group = group.clone();
+                    move |_| { send_chat(ctx, slug.clone(), group.clone(), sticker.to_string(), messages); }
+                }, "{sticker}" }
+            }
+            button { class: "btn btn-sm", r#type: "button", title: "Voice note", onclick: {
+                let slug = slug.clone();
+                let group = group.clone();
+                move |_| {
+                    if recording() {
+                        recording.set(false);
+                        send_note(ctx, slug.clone(), group.clone(), false, messages);
+                    } else {
+                        recording.set(true);
+                        spawn(async move { let _ = document::eval("window.__midRecord(false)").await; });
+                    }
+                }
+            }, if recording() { "Send note" } else { "Mic" } }
+            button { class: "btn btn-sm", r#type: "button", title: "Video note", onclick: {
+                let slug = slug.clone();
+                let group = group.clone();
+                move |_| {
+                    if recording() {
+                        recording.set(false);
+                        send_note(ctx, slug.clone(), group.clone(), true, messages);
+                    } else {
+                        recording.set(true);
+                        spawn(async move { let _ = document::eval("window.__midRecord(true)").await; });
+                    }
+                }
+            }, if recording() { "Send video" } else { "Video" } }
+            input { value: "{draft}", oninput: move |e| draft.set(e.value()), placeholder: "Message" }
+            button { class: "btn btn-accent", r#type: "button", onclick: {
+                let slug = slug.clone();
+                let group = group.clone();
+                move |_| {
+                    let body = draft();
+                    draft.set(String::new());
+                    send_chat(ctx, slug.clone(), group.clone(), body, messages);
+                }
+            }, "Send" }
+        }
+    }
+}
+
+#[component]
+fn CallSheet(kind: String, room: String, onclose: EventHandler<()>) -> Element {
+    let ctx = use_context::<Ctx>();
+    let video = kind != "audio";
+    let room_start = room.clone();
+    let room_answer = room.clone();
+    rsx! {
+        div { class: "call-sheet",
+            h2 { if video { "Video call" } else { "Voice call" } }
+            p { "Only friends in this chat can join." }
+            video { id: "mid-remote", autoplay: true, playsinline: true }
+            video { id: "mid-local", autoplay: true, playsinline: true, muted: true }
+            button { class: "btn btn-accent", r#type: "button", onclick: move |_| {
+                let token = (ctx.session)().map(|s| s.access_token).unwrap_or_default();
+                let room = room_start.clone();
+                spawn(async move {
+                    let script = format!("window.__midCall.start({}, {}, {video}, true)", serde_json::to_string(&room).unwrap_or_else(|_| "\"\"".into()), serde_json::to_string(&token).unwrap_or_else(|_| "\"\"".into()));
+                    let _ = document::eval(&script).await;
+                });
+            }, "Start" }
+            button { class: "btn", r#type: "button", onclick: move |_| {
+                let token = (ctx.session)().map(|s| s.access_token).unwrap_or_default();
+                let room = room_answer.clone();
+                spawn(async move {
+                    let script = format!("window.__midCall.start({}, {}, {video}, false)", serde_json::to_string(&room).unwrap_or_else(|_| "\"\"".into()), serde_json::to_string(&token).unwrap_or_else(|_| "\"\"".into()));
+                    let _ = document::eval(&script).await;
+                });
+            }, "Answer" }
+            button { class: "btn ghost", r#type: "button", onclick: move |_| {
+                spawn(async move { let _ = document::eval("window.__midCall.stop(true)").await; });
+                onclose.call(());
+            }, "End" }
+        }
+    }
+}
+
+fn send_chat(ctx: Ctx, slug: String, group: String, body: String, mut messages: Signal<Vec<Value>>) {
+    if body.trim().is_empty() { return; }
+    spawn(async move {
+        let api = (ctx.api)();
+        let s = (ctx.session)();
+        if group.is_empty() {
+            let _ = api.post(&format!("/api/forum/dms/{slug}"), s.as_ref(), json!({"body": body})).await;
+            if let Ok(v) = api.get(&format!("/api/forum/dms/{slug}"), s.as_ref()).await {
+                messages.set(v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default());
+            }
+        } else {
+            let _ = api.post(&format!("/api/groups/{group}/messages"), s.as_ref(), json!({"body": body})).await;
+            if let Ok(v) = api.get(&format!("/api/groups/{group}/messages"), s.as_ref()).await {
+                messages.set(v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default());
+            }
+        }
+    });
+}
+
+fn send_note(ctx: Ctx, slug: String, group: String, video: bool, messages: Signal<Vec<Value>>) {
     spawn(async move {
         let token = (ctx.session)().map(|s| s.access_token).unwrap_or_default();
-        let script = format!("window.__midRecord({video}).then(function(blob){{return window.__midUpload(blob, {}, '{}')}})", serde_json::to_string(&token).unwrap_or_else(|_| "\"\"".into()), if video { "vid" } else { "aud" });
+        let script = format!("(async function(){{if(window.__midStopRecord)window.__midStopRecord();var blob=window.__midRecordPending?await window.__midRecordPending:null;if(!blob)return '';return await window.__midUpload(blob, {}, '{}');}})()", serde_json::to_string(&token).unwrap_or_else(|_| "\"\"".into()), if video { "vid" } else { "aud" });
         if let Ok(v) = document::eval(&script).await {
             if let Some(url) = v.as_str() {
-                let body = format!("[[{}:{url}]]", if video { "vid" } else { "aud" });
-                let api = (ctx.api)();
-                let s = (ctx.session)();
-                let _ = api.post(&format!("/api/forum/dms/{slug}"), s.as_ref(), json!({"body": body})).await;
-                if let Ok(v) = api.get(&format!("/api/forum/dms/{slug}"), s.as_ref()).await {
-                    messages.set(v.get("messages").and_then(Value::as_array).cloned().unwrap_or_default());
+                if !url.is_empty() {
+                    let body = format!("[[{}:{url}]]", if video { "vid" } else { "aud" });
+                    send_chat(ctx, slug, group, body, messages);
                 }
             }
         }
     });
 }
 
-#[component]
 fn Alerts() -> Element {
     let ctx = use_context::<Ctx>();
     let mut items = use_signal(Vec::<Value>::new);
