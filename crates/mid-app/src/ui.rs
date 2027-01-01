@@ -132,6 +132,10 @@ pub fn App() -> Element {
         document::Link { rel: "stylesheet", href: "/old/card-ui.css" }
         document::Link { rel: "stylesheet", href: "/old/maple-ui.css" }
         document::Link { rel: "stylesheet", href: "/old/maple-pay.css" }
+        document::Script { src: "/old/qr-lib.js" }
+        document::Script { src: "/old/maple-collections.js" }
+        document::Script { src: "/old/maple-pay.js" }
+        document::Script { src: "/old/maple-player.js" }
         document::Link { rel: "stylesheet", href: "/old/maple-pager.css" }
         document::Link { rel: "stylesheet", href: "/old/studio.css" }
         document::Link { rel: "stylesheet", href: "/old/maple-design.css" }
@@ -164,10 +168,14 @@ fn Shell() -> Element {
     let signed = (ctx.session)().is_some();
     let menu_open = (ctx.menu)();
     let nav = use_navigator();
+    let route_key = format!("{route:?}");
+    let mut seen_route = use_signal(String::new);
+    if seen_route() != route_key { seen_route.set(route_key); }
     use_effect(move || {
         let mode = (ctx.mode)();
+        let page = if seen_route().contains("Profile") { "card" } else { "" };
         spawn(async move {
-            let script = format!("document.documentElement.setAttribute('data-mode','{mode}');document.body.classList.add('has-dock');");
+            let script = format!("document.documentElement.setAttribute('data-mode','{mode}');document.body.classList.add('has-dock');document.body.dataset.page='{page}';if('{page}'!=='card'&&window.MaplePlayer&&window.MaplePlayer.setProfile)window.MaplePlayer.setProfile('card',null);");
             let _ = document::eval(&script).await;
         });
     });
@@ -791,7 +799,7 @@ fn Feed() -> Element {
         if on { ctx.now.set(None); }
         spawn(async move {
             let script = if on {
-                "document.body.classList.add('fm-swipe-on');document.querySelectorAll('audio').forEach(function(m){try{m.pause()}catch(e){}});document.querySelectorAll('iframe.mpx-yt').forEach(function(f){f.remove()});var slides=[].slice.call(document.querySelectorAll('.fm-slide'));var io=new IntersectionObserver(function(entries){entries.forEach(function(en){var v=en.target.querySelector('video');if(!v)return;if(en.isIntersecting&&en.intersectionRatio>0.6){v.muted=true;v.play().catch(function(){})}else{v.pause()}});},{threshold:[0.6]});slides.forEach(function(s){io.observe(s);s.onclick=function(e){if(e.target.closest('.fm-slide-rail'))return;var v=s.querySelector('video');if(!v)return;if(v.paused){v.play().catch(function(){});s.classList.remove('paused')}else{v.pause();s.classList.add('paused')}};});"
+                "document.body.classList.add('fm-swipe-on');document.body.dataset.page='';window.MaplePlayer&&window.MaplePlayer.pause&&window.MaplePlayer.pause();window.__midFeed&&window.__midFeed();"
             } else {
                 "document.body.classList.remove('fm-swipe-on')"
             };
@@ -827,7 +835,7 @@ fn Feed() -> Element {
                         rsx! {
                             section { class: "fm-slide", "data-id": "{text(&post, \"id\")}",
                                 if media.1 == "vid" && !media.2.is_empty() {
-                                    video { class: "fm-slide-media", src: "{media.2}", playsinline: true, r#loop: true, preload: "metadata", autoplay: true, muted: true }
+                                    video { class: "fm-slide-media", src: "{media.2}", playsinline: true, r#loop: true, preload: "metadata", muted: true }
                                     span { class: "fm-play", "❚❚" }
                                 } else if (media.1 == "img" && !media.2.is_empty()) || !text(&post, "image").is_empty() {
                                     img { class: "fm-slide-media", src: if media.2.is_empty() { text(&post, "image") } else { media.2.clone() }, alt: "" }
@@ -970,6 +978,12 @@ fn Profile(slug: String) -> Element {
     let mut profile = use_signal(|| None::<Value>);
     let mut note = use_signal(String::new);
     let mut ask = use_signal(String::new);
+    use_effect(move || {
+        if profile().is_none() { return; }
+        spawn(async move {
+            let _ = document::eval("window.MX&&window.MX.fill(document.getElementById('app'))").await;
+        });
+    });
     use_effect({
         let slug = slug.clone();
         move || {
@@ -981,16 +995,10 @@ fn Profile(slug: String) -> Element {
                         if v.get("intro").and_then(Value::as_bool) != Some(false) {
                             let _ = document::eval("window.__midStarIntro && window.__midStarIntro(true)").await;
                         }
-                        if v.get("music").and_then(Value::as_bool) != Some(false) {
-                            let song = v.get("song").cloned().filter(|s| !s.is_null());
-                            let featured = song.or_else(|| {
-                                let url = text(&v, "spotify");
-                                if url.is_empty() { None } else { Some(json!({"title": text(&v, "name"), "artist": "Featured track", "url": url, "slug": text(&v, "slug")})) }
-                            }).or_else(|| v.get("musicLikes").and_then(Value::as_array).and_then(|a| a.first()).cloned());
-                            if let Some(track) = featured {
-                                ctx.now.set(Some(track));
-                            }
-                        }
+                        let packed = serde_json::to_string(&v).unwrap_or_else(|_| "{}".into());
+                        let script = format!("document.body.dataset.page='card';window.MaplePlayer&&window.MaplePlayer.setProfile('card',{packed});window.MX&&window.MX.mount(document.getElementById('app'),{packed});window.MX&&window.MX.fill(document.getElementById('app'));");
+                        let _ = document::eval(&script).await;
+                        ctx.now.set(None);
                         let theme = text(&v, "theme");
                         if !theme.is_empty() {
                             let script = format!("document.documentElement.setAttribute('data-theme','{theme}')");
@@ -1135,21 +1143,34 @@ fn Profile(slug: String) -> Element {
             }
                 LinkSection { title: "Games", rows: p.get("gaming").cloned().unwrap_or(json!([])) }
                 LinkSection { title: "Socials & channels", rows: p.get("channels").cloned().unwrap_or(json!([])) }
-                Collection { title: if text(&p,"musicTitle").is_empty() {"Music I like".into()} else { text(&p,"musicTitle") }, items: p.get("musicLikes").cloned().unwrap_or(json!([])) }
+                if p.get("musicOn").and_then(Value::as_bool) != Some(false) {
+                    Collection { title: if text(&p,"musicTitle").is_empty() {"Music I like".into()} else { text(&p,"musicTitle") }, items: p.get("musicLikes").cloned().unwrap_or(json!([])), profile: p.clone() }
+                }
                 if p.get("animeOn").and_then(Value::as_bool) != Some(false) {
-                    Collection { title: if text(&p,"animeTitle").is_empty() {"Anime".into()} else { text(&p,"animeTitle") }, items: p.get("anime").cloned().unwrap_or(json!([])) }
+                    Collection { title: if text(&p,"animeTitle").is_empty() {"Anime".into()} else { text(&p,"animeTitle") }, items: p.get("anime").cloned().unwrap_or(json!([])), profile: p.clone() }
+                }
+                if !text(&p, "donate").is_empty() || !text(&p, "sociabuzz").is_empty() {
+                    section { class: "widget-section",
+                        a { class: "btn btn-accent donate-btn", href: support_link(&p), target: "_blank", rel: "noopener noreferrer",
+                            i { class: "fa-solid fa-heart" }
+                            if text(&p, "donateLabel").is_empty() { " Give Support" } else { " {text(&p, \"donateLabel\")}" }
+                        }
+                    }
                 }
                 if p.get("shopEnabled").and_then(Value::as_bool)==Some(true) {
-                    section { class: "list",
+                    section { class: "list shop",
                         h2 { span { if text(&p,"shopTitle").is_empty() { "Shop" } else { "{text(&p, \"shopTitle\")}" } } }
                         p { class: "muted", "{text(&p, \"shopNote\")}" }
                         ul {
-                            for (i, item) in p.get("products").and_then(Value::as_array).cloned().unwrap_or_default().into_iter().enumerate() {
-                                li { class: "tile-row",
-                                    div { class: "tile",
-                                        span { class: "n", "{i + 1:02}" }
-                                        span { class: "txt", b { "{text(&item, \"name\")}" } small { "{item.get(\"price\").and_then(Value::as_f64).unwrap_or(0.0)}" } }
-                                        a { class: "btn btn-sm btn-accent shop-buy", href: shop_buy_link(&p, &item), target: "_blank", "Buy" }
+                            for item in p.get("products").and_then(Value::as_array).cloned().unwrap_or_default() {
+                                li { class: "shop-item",
+                                    span { class: "shop-txt",
+                                        b { "{text(&item, \"name\")}" }
+                                        span { class: "shop-price", "{item.get(\"price\").and_then(Value::as_f64).unwrap_or(0.0)}" }
+                                    }
+                                    a { class: "btn btn-sm shop-buy", href: shop_buy_link(&p, &item), "data-pay": pay_attr(&p, &item), target: "_blank", rel: "noopener noreferrer",
+                                        i { class: "fa-brands fa-whatsapp" }
+                                        " Buy"
                                     }
                                 }
                             }
@@ -1246,9 +1267,36 @@ fn copy_value(value: String) {
     });
 }
 
+fn support_link(profile: &Value) -> String {
+    let donate = text(profile, "donate");
+    if !donate.is_empty() { return donate; }
+    let user = text(profile, "sociabuzz");
+    if user.is_empty() { String::new() } else { format!("https://sociabuzz.com/{user}/donate") }
+}
+
+fn pay_attr(profile: &Value, item: &Value) -> String {
+    if profile.get("payEnabled").and_then(Value::as_bool) != Some(true) { return String::new(); }
+    let qr = text(profile, "payQr");
+    if qr.is_empty() { return String::new(); }
+    json!({
+        "qr": qr,
+        "fg": text(profile, "payFg"),
+        "bg": text(profile, "payBg"),
+        "dots": if text(profile, "payDots").is_empty() { "rounded".to_string() } else { text(profile, "payDots") },
+        "icon": if text(profile, "payIcon").is_empty() { "star".to_string() } else { text(profile, "payIcon") },
+        "amount": profile.get("payAmount").and_then(Value::as_bool)==Some(true),
+        "seller": text(profile, "name"),
+        "slug": text(profile, "slug"),
+        "item": text(item, "name"),
+        "price": item.get("price").and_then(Value::as_f64).unwrap_or(0.0),
+        "text": format!("{}", item.get("price").and_then(Value::as_f64).unwrap_or(0.0)),
+        "wa": shop_buy_link(profile, item),
+    }).to_string()
+}
+
 #[component]
-fn Collection(title: String, items: Value) -> Element {
-    let mut ctx = use_context::<Ctx>();
+fn Collection(title: String, items: Value, profile: Value) -> Element {
+    let _profile = profile;
     let list = items.as_array().cloned().unwrap_or_default();
     if list.is_empty() { return rsx! {}; }
     let anime = list.iter().any(|item| !text(item, "status").is_empty() || item.get("score").is_some());
@@ -1292,11 +1340,17 @@ fn Collection(title: String, items: Value) -> Element {
                                     }
                                 } else {
                                     li { class: "mx-song", style: "--i:{i}",
-                                        button { class: "mx-song-btn", r#type: "button", onclick: {
+                                        button { class: "mx-song-btn", r#type: "button", "data-mx-play": "{i}", onclick: {
                                             let item = item.clone();
-                                            move |_| ctx.now.set(Some(item.clone()))
+                                            move |_| {
+                                                let packed = serde_json::to_string(&item).unwrap_or_else(|_| "{}".into());
+                                                spawn(async move {
+                                                    let script = format!("(function(){{var item={packed};var track={{url:item.url||'',audio:item.audio||'',title:item.title||'',artist:item.artist||'',art:item.art||item.cover||''}};if(window.MaplePlayer&&window.MaplePlayer.play)window.MaplePlayer.play(track);}})()");
+                                                    let _ = document::eval(&script).await;
+                                                });
+                                            }
                                         },
-                                            span { class: "mx-art",
+                                            span { class: "mx-art", "data-fill-url": if cover.is_empty() { text(&item, "url") } else { String::new() },
                                                 span { class: "mx-art-ph", "{initial}" }
                                                 if !cover.is_empty() { img { src: "{cover}", alt: "" } }
                                                 span { class: "mx-play", i { class: "fa-solid fa-play" } }
@@ -1387,8 +1441,20 @@ fn Studio() -> Element {
     let mut draft = use_signal(|| json!({}));
     let mut note = use_signal(String::new);
     let mut tab = use_signal(|| "profile".to_string());
+    let mut hydrated = use_signal(|| false);
     use_effect(move || {
-        if let Some(p) = (ctx.me)() { draft.set(p); }
+        if hydrated() { return; }
+        if let Some(p) = (ctx.me)() {
+            draft.set(p);
+            hydrated.set(true);
+        }
+    });
+    let shop_tab = tab() == "shop";
+    use_effect(move || {
+        if !shop_tab { return; }
+        spawn(async move {
+            let _ = document::eval("window.MaplePay&&document.querySelector('[data-pay-editor]')&&window.MaplePay.mountEditor(document.querySelector('[data-pay-editor]'))").await;
+        });
     });
     if (ctx.session)().is_none() {
         return rsx! { h1 { "Studio" } p { "Log in to edit your card." } Link { to: Route::Login {}, class: "btn", "Log in" } };
@@ -1621,6 +1687,24 @@ fn Studio() -> Element {
                     Field { label: "Note for buyers", value: text(&d, "shopNote"), onchange: move |v| set_field(&mut draft, "shopNote", v) }
                     ShopEditor { items: d.get("products").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "products", v) }
                 }
+                fieldset {
+                    legend { "Support & donations" }
+                    Field { label: "Donation link or SociaBuzz username", value: if text(&d, "donate").is_empty() { text(&d, "sociabuzz") } else { text(&d, "donate") }, onchange: move |v| set_field(&mut draft, "donate", v) }
+                    Field { label: "Button text", value: text(&d, "donateLabel"), onchange: move |v| set_field(&mut draft, "donateLabel", v) }
+                    Field { label: "SociaBuzz username", value: text(&d, "sociabuzz"), onchange: move |v: String| { set_field(&mut draft, "sociabuzz", v.clone()); set_value(&mut draft, "sociabuzzEnabled", json!(!v.trim().is_empty())); } }
+                }
+                fieldset {
+                    legend { "Pay by QR" }
+                    div { class: "pay-block", "data-pay-editor": "",
+                        "data-enabled": if d.get("payEnabled").and_then(Value::as_bool)==Some(true) { "1" } else { "" },
+                        "data-amount": if d.get("payAmount").and_then(Value::as_bool)==Some(true) { "1" } else { "" },
+                        "data-qr": "{text(&d, \"payQr\")}",
+                        "data-fg": "{text(&d, \"payFg\")}",
+                        "data-bg": "{text(&d, \"payBg\")}",
+                        "data-dots": if text(&d, "payDots").is_empty() { "rounded".to_string() } else { text(&d, "payDots") },
+                        "data-icon": if text(&d, "payIcon").is_empty() { "star".to_string() } else { text(&d, "payIcon") },
+                    }
+                }
             }
             if tab()=="media" {
                 fieldset {
@@ -1664,8 +1748,17 @@ fn Studio() -> Element {
                 button { class: "btn btn-accent", r#type: "button", onclick: move |_| {
                     let api = (ctx.api)();
                     let s = (ctx.session)();
-                    let body = draft();
+                    let mut body = draft();
                     spawn(async move {
+                        if let Ok(v) = document::eval("(function(){var r=document.querySelector('[data-pay-editor]');if(!r)return '';var g=function(n){var e=r.querySelector('[name=\"'+n+'\"]');return e?(e.type==='checkbox'?e.checked:e.value):''};return JSON.stringify({payEnabled:!!g('payEnabled'),payAmount:!!(r.querySelector('[data-mp-amt]')&&r.querySelector('[data-mp-amt]').checked),payQr:g('payQr'),payFg:g('payFg'),payBg:g('payBg'),payDots:g('payDots')||'rounded',payIcon:g('payIcon')||'star'})})()").await {
+                            if let Ok(pay) = serde_json::from_str::<Value>(v.as_str().unwrap_or("")) {
+                                if let Some(obj) = body.as_object_mut() {
+                                    if let Some(pay) = pay.as_object() {
+                                        for (k, val) in pay { obj.insert(k.clone(), val.clone()); }
+                                    }
+                                }
+                            }
+                        }
                         match api.put("/api/me", s.as_ref(), body).await {
                             Ok(v) => { ctx.me.set(v.get("profile").cloned()); note.set("Published.".into()); }
                             Err(e) => note.set(e.message),
@@ -1796,7 +1889,9 @@ fn MusicEditor(items: Value, onchange: EventHandler<Value>) -> Element {
                         api.get(&format!("/api/yt-meta?url={raw}"), None).await.unwrap_or(json!({}))
                     };
                     let mut next = list();
-                    next.push(json!({"url": text(&meta, "url"), "title": text(&meta, "title"), "artist": text(&meta, "artist"), "art": text(&meta, "art")}));
+                    let url = if text(&meta, "url").is_empty() { raw.clone() } else { text(&meta, "url") };
+                    let title = if text(&meta, "title").is_empty() { raw.clone() } else { text(&meta, "title") };
+                    next.push(json!({"url": url, "title": title, "artist": text(&meta, "artist"), "art": text(&meta, "art")}));
                     list.set(next.clone());
                     onchange.call(json!(next));
                     link.set(String::new());
@@ -1870,6 +1965,10 @@ fn AnimeEditor(items: Value, onchange: EventHandler<Value>) -> Element {
                 spawn(async move {
                     if let Ok(v) = api.get(&format!("/api/anilist?q={query}"), None).await {
                         hits.set(v.get("results").and_then(Value::as_array).cloned().unwrap_or_default());
+                    } else if let Ok(v) = document::eval(&format!("fetch('https://graphql.anilist.co',{{method:'POST',headers:{{'content-type':'application/json'}},body:JSON.stringify({{query:'query($q:String){{Page(perPage:8){{media(search:$q,type:ANIME){{id title{{romaji english}} coverImage{{large}} seasonYear episodes format genres averageScore}}}}}}}}',variables:{{q:{}}}}})}}).then(r=>r.json()).then(j=>JSON.stringify((j.data&&j.data.Page&&j.data.Page.media)||[]))", serde_json::to_string(&query).unwrap_or_else(|_| "\"\"".into()))).await {
+                        if let Ok(list) = serde_json::from_str::<Vec<Value>>(v.as_str().unwrap_or("[]")) {
+                            hits.set(list);
+                        }
                     }
                 });
             }, "Search" }
@@ -2007,7 +2106,7 @@ fn Thread(slug: String) -> Element {
     let mut call = use_signal(|| "".to_string());
     let shown = if title().is_empty() { slug.clone() } else { title() };
     rsx! {
-        div { class: "wa",
+        div { class: "wa wa-open",
             div { class: "wa-list",
                 Link { to: Route::Messages {}, class: "btn btn-sm", "All chats" }
             }

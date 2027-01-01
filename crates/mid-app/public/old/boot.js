@@ -211,4 +211,54 @@
       this.room = '';
     }
   };
+  window.__midFeed = function () {
+    var swipe = document.querySelector('.fm-swipe');
+    if (!swipe) return;
+    function sync() {
+      var best = null, bestScore = 0.55;
+      swipe.querySelectorAll('.fm-slide').forEach(function (slide) {
+        var box = slide.getBoundingClientRect();
+        var visible = Math.min(box.bottom, innerHeight) - Math.max(box.top, 0);
+        var score = visible / Math.max(1, box.height);
+        if (score > bestScore) { bestScore = score; best = slide; }
+      });
+      swipe.querySelectorAll('video').forEach(function (video) {
+        var slide = video.closest('.fm-slide');
+        if (slide && slide === best && slide.dataset.paused !== '1') {
+          video.muted = false;
+          video.play().catch(function () { video.muted = true; video.play().catch(function () {}); });
+        } else {
+          video.pause();
+        }
+      });
+    }
+    swipe.onscroll = sync;
+    swipe.querySelectorAll('.fm-slide').forEach(function (slide) {
+      slide.onclick = function (e) {
+        if (e.target.closest('.fm-slide-rail')) return;
+        var video = slide.querySelector('video');
+        if (!video) return;
+        if (video.paused) { slide.dataset.paused = '0'; slide.classList.remove('paused'); video.play().catch(function () {}); }
+        else { slide.dataset.paused = '1'; video.pause(); slide.classList.add('paused'); }
+      };
+    });
+    sync();
+  };
+
+  function tapFeel(e) {
+    var hit = e.target && e.target.closest && e.target.closest('button, .btn, .tile, .dock-i, .sh-item, .shop-buy, .tab, .mode-switch');
+    if (!hit) return;
+    hit.classList.remove('tap-pop');
+    void hit.offsetWidth;
+    hit.classList.add('tap-pop');
+    try {
+      var ctx = window.__midAudio || (window.__midAudio = new (window.AudioContext || window.webkitAudioContext)());
+      var osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.frequency.value = 620; gain.gain.value = 0.03;
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(); osc.stop(ctx.currentTime + 0.04);
+    } catch (err) {}
+    if (navigator.vibrate) try { navigator.vibrate(8); } catch (err) {}
+  }
+  document.addEventListener('pointerdown', tapFeel, true);
 })();
