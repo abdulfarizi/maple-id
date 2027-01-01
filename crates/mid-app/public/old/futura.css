@@ -1,0 +1,267 @@
+/* ───────── M-ID · Frost Grid (2027 redesign) ─────────
+ * One design for every page: a dark frost-grid canvas, ice-cyan light, hairline glass panels,
+ * mono labels. This file replaces the earlier makeover and Studio glass layers.
+ * Colour comes from the theme (--accent). The default theme is "ice"; no purple anywhere. */
+
+:root{
+  --fx-bg:#05080c;
+  --fx-ink:#e6f7fb;
+  --fx-mute:#7b93a0;
+  --fx-cyan:var(--accent,#22d3ee);
+  --fx-line:color-mix(in srgb,var(--fx-cyan) 22%,transparent);
+  --fx-line-soft:color-mix(in srgb,#fff 8%,transparent);
+  --fx-glass:color-mix(in srgb,#0b141b 62%,transparent);
+  --fx-glass-hi:color-mix(in srgb,#0b141b 78%,transparent);
+  --fx-blur:blur(22px) saturate(170%);
+  --fx-shine:inset 0 1px 0 color-mix(in srgb,#fff 12%,transparent);
+  --fx-lift:0 30px 60px -36px rgba(0,0,0,.8);
+  --fx-r:16px;
+  --fx-r-lg:22px;
+  --fx-mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+}
+
+/* canvas: a frost grid with a cyan light in the corner */
+html,body{background-color:var(--fx-bg);color:var(--fx-ink)}
+body{
+  background-image:
+    radial-gradient(900px 560px at 85% -8%,color-mix(in srgb,var(--fx-cyan) 20%,transparent),transparent 70%),
+    linear-gradient(color-mix(in srgb,#fff 4%,transparent) 1px,transparent 1px),
+    linear-gradient(90deg,color-mix(in srgb,#fff 4%,transparent) 1px,transparent 1px);
+  background-size:auto,56px 56px,56px 56px;
+  background-attachment:fixed;
+}
+h1,h2,h3{letter-spacing:-.03em;font-weight:700}
+p{text-wrap:pretty;line-height:1.6}
+::selection{background:color-mix(in srgb,var(--fx-cyan) 40%,transparent)}
+
+/* mono kicker labels, used for every eyebrow and tag */
+.eyebrow,.mh2-kicker,.bx-tag,.st2-badge,.linkbar-actions .st2-badge{
+  font-family:var(--fx-mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+}
+
+/* glass surfaces: header, dock, menus, modals */
+:where(.topbar,#nav-actions,.dock,.sh-menu,.sh-panel,.shell-menu,.tv-pop,.pop,.menu-pop,
+.modal-card,.music-panel,.sheet,.drawer){
+  -webkit-backdrop-filter:var(--fx-blur);backdrop-filter:var(--fx-blur);
+  background:var(--fx-glass);border-color:var(--fx-line-soft);
+  box-shadow:var(--fx-shine),var(--fx-lift);
+}
+.topbar{border-bottom:1px solid var(--fx-line)}
+.dock{background:var(--fx-glass-hi);border-radius:999px;-webkit-backdrop-filter:blur(28px) saturate(170%);backdrop-filter:blur(28px) saturate(170%)}
+
+/* panels and cards */
+:where(.idcard,.panel,.card,.pc-cta,.support,.cta-card){
+  position:relative;isolation:isolate;
+  -webkit-backdrop-filter:var(--fx-blur);backdrop-filter:var(--fx-blur);
+  background:linear-gradient(160deg,color-mix(in srgb,#fff 5%,transparent),transparent 40%),var(--fx-glass);
+  border:1px solid var(--fx-line-soft);border-radius:var(--fx-r-lg);
+  box-shadow:var(--fx-shine),var(--fx-lift);
+}
+
+/* buttons: square-ish, mono-free, cyan for the main action */
+.btn{
+  border-radius:12px;border:1px solid var(--fx-line-soft);
+  background:color-mix(in srgb,#fff 6%,transparent);color:var(--fx-ink);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  box-shadow:var(--fx-shine);
+  transition:background .2s,border-color .2s,transform .18s cubic-bezier(.22,1,.36,1),box-shadow .2s;
+}
+.btn:not(.btn-accent):hover{background:color-mix(in srgb,var(--fx-cyan) 14%,transparent);border-color:var(--fx-line);transform:translateY(-1px)}
+.btn.btn-accent{
+  background:linear-gradient(135deg,color-mix(in srgb,var(--fx-cyan) 90%,#fff 10%),var(--fx-cyan));
+  color:#031018;border-color:transparent;font-weight:650;
+  box-shadow:0 16px 34px -16px var(--accent-glow,rgba(34,211,238,.7)),inset 0 1px 0 color-mix(in srgb,#fff 40%,transparent);
+}
+.btn.btn-accent:hover{transform:translateY(-1px);box-shadow:0 20px 40px -16px var(--accent-glow,rgba(34,211,238,.8))}
+.btn:focus-visible{outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--fx-cyan) 45%,transparent)}
+
+/* inputs */
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),select,textarea{
+  border-radius:12px;border:1px solid var(--fx-line-soft);background:color-mix(in srgb,#fff 4%,transparent);color:var(--fx-ink);
+}
+input:focus,select:focus,textarea:focus{border-color:var(--fx-line);box-shadow:0 0 0 3px color-mix(in srgb,var(--fx-cyan) 25%,transparent);outline:none}
+
+/* ─── Studio: the same layout, one design ─── */
+.studio-v2 .linkbar,.studio-v2 .editor .savebar,.studio-v2 .st-switch{
+  -webkit-backdrop-filter:var(--fx-blur);backdrop-filter:var(--fx-blur);
+  background:var(--fx-glass);border:1px solid var(--fx-line-soft);border-radius:var(--fx-r-lg);box-shadow:var(--fx-shine),var(--fx-lift);
+}
+.studio-v2 .editor .tabs{background:color-mix(in srgb,#fff 4%,transparent);border:1px solid var(--fx-line-soft);border-radius:999px;padding:5px}
+.studio-v2 .editor .tab{border-radius:999px}
+.studio-v2 .editor .tab.active{background:linear-gradient(135deg,color-mix(in srgb,var(--fx-cyan) 90%,#fff 10%),var(--fx-cyan));color:#031018}
+.studio-v2 .editor fieldset{
+  -webkit-backdrop-filter:var(--fx-blur);backdrop-filter:var(--fx-blur);
+  background:var(--fx-glass);border:1px solid var(--fx-line-soft);border-radius:var(--fx-r-lg);
+}
+.studio-v2 .editor fieldset.st2-acc > legend:hover{color:var(--fx-cyan)}
+.studio-v2 .preview{border:1px solid var(--fx-line-soft);border-radius:var(--fx-r-lg);overflow:hidden;box-shadow:var(--fx-shine),var(--fx-lift)}
+.studio-v2 .btn{min-height:38px;padding:9px 18px;font-weight:550}
+.studio-v2 .btn.btn-sm{min-height:32px;padding:6px 14px;font-size:13px}
+.studio-v2 .btn.icon{width:36px;height:36px;min-height:0;padding:0;border-radius:50%}
+.studio-v2 .btn.mxs-del:hover,.studio-v2 .btn.btn-danger:hover{background:color-mix(in srgb,#ef4444 18%,transparent);border-color:color-mix(in srgb,#ef4444 55%,transparent);color:#ff8a8a}
+.studio-v2 .field input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]),
+.studio-v2 .field select,.studio-v2 .field textarea,.studio-v2 .row input,.studio-v2 .row select{border-radius:12px}
+
+/* hold to delete: a red fill grows across the button while it is held (maple-hold-delete.js) */
+.studio-v2 [data-mxs-del],.studio-v2 [data-mxs-catdel],.studio-v2 [data-dkg-del],
+.studio-v2 [data-dkbg-clear],.studio-v2 [data-lyr-clear]{position:relative;overflow:visible;touch-action:manipulation;-webkit-touch-callout:none}
+.studio-v2 .hd-holding{
+  background-image:linear-gradient(to right,color-mix(in srgb,#ef4444 55%,transparent) calc(var(--hd-p,0)*100%),transparent calc(var(--hd-p,0)*100%));
+  border-color:color-mix(in srgb,#ef4444 60%,transparent);color:#ffb4b4;transform:scale(.98);
+}
+.studio-v2 .hd-hint{
+  position:absolute;right:0;bottom:calc(100% + 6px);white-space:nowrap;pointer-events:none;
+  font-size:11px;font-weight:600;letter-spacing:.02em;padding:4px 9px;border-radius:999px;
+  background:var(--fx-glass-hi);color:var(--fx-ink);border:1px solid var(--fx-line);z-index:5;
+}
+@media (prefers-reduced-motion:reduce){.studio-v2 .hd-holding{transform:none}}
+
+/* ─── Homepage: a poster-scale editorial layout, not a centred card stack ─── */
+@font-face{font-family:"M Display";src:url(/assets/fonts/ArchivoBlack-Regular.ttf) format("truetype");font-display:swap}
+@font-face{font-family:"M Text";src:url(/assets/fonts/Inter-Regular.otf) format("opentype");font-weight:400;font-display:swap}
+@font-face{font-family:"M Text";src:url(/assets/fonts/Inter-SemiBold.otf) format("opentype");font-weight:600;font-display:swap}
+@font-face{font-family:"M Mono";src:url(/assets/fonts/AnonymousPro-Regular.ttf) format("truetype");font-display:swap}
+:root{
+  --fx-display:"M Display",system-ui,sans-serif;
+  --fx-text:"M Text",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --fx-mono:"M Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+body{font-family:var(--fx-text)}
+h1,h2,h3{font-family:var(--fx-display);letter-spacing:-.02em;font-weight:400;text-transform:uppercase;line-height:.95}
+
+#maple-home{display:block;position:relative;max-width:1320px;margin:0 auto;padding:0 clamp(18px,4vw,48px)}
+#maple-home .mh2-aura{position:absolute;top:0;left:0;right:0;height:880px;overflow:hidden;z-index:-1;pointer-events:none;opacity:.7}
+
+/* hero: the headline runs the full width; copy and claim sit in two columns below it */
+#maple-home .hero-copy{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:clamp(24px,4vw,64px);row-gap:22px;
+  padding:clamp(56px,8vw,112px) 0 36px;border-top:1px solid var(--fx-line);margin:0;background:none;box-shadow:none;border-radius:0;
+}
+#maple-home .mh2-pill{grid-column:1/-1;justify-self:start;font-family:var(--fx-mono);font-size:12px;letter-spacing:.16em;text-transform:uppercase;
+  padding:6px 12px;border:1px solid var(--fx-line);border-radius:0;background:none}
+#maple-home .mh-title{
+  grid-column:1/-1;margin:0;font-family:var(--fx-display);font-weight:400;text-transform:uppercase;
+  font-size:clamp(44px,7.4vw,118px);line-height:.88;letter-spacing:-.04em;
+}
+#maple-home .mh-title span{display:block}
+#maple-home .mh-title .mh2-grad{color:var(--fx-cyan);background:none;-webkit-text-fill-color:currentColor;text-shadow:0 0 60px color-mix(in srgb,var(--fx-cyan) 35%,transparent)}
+#maple-home .lede{grid-column:1;grid-row:3;margin:0;max-width:40ch;font-size:clamp(17px,1.5vw,20px);line-height:1.5;color:color-mix(in srgb,var(--fx-ink) 82%,transparent)}
+#maple-home .claim{grid-column:2;grid-row:3;align-self:start}
+#maple-home .slug-status{grid-column:2;grid-row:4;margin:0;font-family:var(--fx-mono);font-size:13px}
+#maple-home .claim-note{grid-column:2;grid-row:5;margin:0;font-size:14px;color:var(--fx-mute)}
+#maple-home .mh2-proof{grid-column:1/-1;grid-row:6;display:flex;flex-wrap:wrap;gap:0;margin:24px 0 0;padding:0;list-style:none;border-top:1px solid var(--fx-line-soft)}
+#maple-home .mh2-proof li{flex:1 1 180px;padding:18px 20px;border-right:1px solid var(--fx-line-soft);min-height:0}
+
+/* claim: one squared command bar */
+#maple-home .mh2-field{border-radius:0;border:1px solid var(--fx-line);background:color-mix(in srgb,#fff 3%,transparent)}
+#maple-home .mh2-go{border-radius:0;min-height:56px}
+
+/* the stage: a framed panel with the ID card at the centre of the composition */
+#maple-home .stage{position:relative;min-height:600px;margin:0;border:1px solid var(--fx-line);background:color-mix(in srgb,var(--fx-glass) 70%,transparent);overflow:hidden}
+#maple-home .stage{display:block}
+#maple-home .stage > *:not(.hero-card){position:absolute}
+#maple-home .stage > svg{left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,70%);height:auto;opacity:.22}
+#maple-home .stage .mh2-ring{left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,72%);aspect-ratio:1}
+#maple-home .stage .hero-card{position:absolute;z-index:2;left:50%;top:50%;width:340px;max-width:70%;margin:-220px 0 0 -170px}
+#maple-home .stage .mh2-chip.c1{top:18%;left:5%;z-index:3}
+#maple-home .stage .mh2-chip.c2{bottom:18%;right:5%;z-index:3}
+#maple-home .stage .theme-pick{left:24px;bottom:24px;z-index:3}
+#maple-home .mh2-demo{position:absolute;left:24px;top:24px;font-family:var(--fx-mono);font-size:12px;letter-spacing:.16em;text-transform:uppercase;border:1px solid var(--fx-line);padding:5px 10px;background:none}
+#maple-home .mh2-chip{border-radius:0}
+#maple-home .mh2-ring{border-radius:50%}
+#maple-home .theme-pick{border-radius:0}
+
+/* section headings: left-aligned display type with a mono index */
+#maple-home .sec-head,#maple-home .mh2-head{
+  max-width:none;margin:clamp(72px,9vw,128px) 0 28px;padding:0 0 22px;border:0;border-bottom:1px solid var(--fx-line);
+  background:none;box-shadow:none;border-radius:0;-webkit-backdrop-filter:none;backdrop-filter:none;
+}
+#maple-home .sec-head h2,#maple-home .mh2-head h2{font-size:clamp(40px,6vw,88px);margin:0}
+#maple-home .mh2-kicker{padding:0;border:0;background:none;color:var(--fx-cyan);font-family:var(--fx-mono);font-size:12px;letter-spacing:.16em;text-transform:uppercase}
+
+/* ticker: a hairline strip */
+#maple-home .ticker,#maple-home .mh2-ticker{max-width:none;margin:0;padding:14px 0;border-radius:0;background:none;border:0;border-top:1px solid var(--fx-line);border-bottom:1px solid var(--fx-line);-webkit-backdrop-filter:none;backdrop-filter:none}
+#maple-home .gt{border-radius:0;border:0;background:none;font-family:var(--fx-mono);font-size:13px;letter-spacing:.14em;text-transform:uppercase}
+
+/* bento: an asymmetric grid; the first card spans two columns */
+#maple-home .bento{max-width:none;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border:1px solid var(--fx-line-soft)}
+#maple-home .bx{border-radius:0;border:0;border-right:1px solid var(--fx-line-soft);border-bottom:1px solid var(--fx-line-soft);background:linear-gradient(180deg,color-mix(in srgb,#fff 3%,transparent),transparent 60%),var(--fx-glass);box-shadow:none;padding:clamp(22px,2.6vw,36px);min-height:260px;transition:background .3s}
+#maple-home .bx:first-child{grid-column:span 2}
+#maple-home .bx:hover{transform:none;background:color-mix(in srgb,var(--fx-cyan) 7%,transparent)}
+#maple-home .bx-tag{border:0;padding:0;background:none;font-family:var(--fx-mono);font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--fx-cyan)}
+#maple-home .bx h3{font-size:clamp(22px,2.2vw,32px);margin:14px 0 10px}
+
+@media (max-width:860px){
+  #maple-home .hero-copy{grid-template-columns:1fr}
+  #maple-home .lede,#maple-home .claim,#maple-home .slug-status,#maple-home .claim-note{grid-column:1;grid-row:auto}
+  #maple-home .stage{min-height:460px}
+  #maple-home .bento{grid-template-columns:1fr}
+  #maple-home .bx:first-child{grid-column:auto}
+  #maple-home .mh-title span{white-space:normal}
+}
+
+/* a reader who asks for less transparency gets solid panels */
+@media (prefers-reduced-transparency:reduce){
+  :root{--fx-glass:#0b141b;--fx-glass-hi:#0b141b}
+  *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important;animation-duration:.01ms!important}
+}
+
+/* ─── Phone: the homepage stage stacks in one column so nothing overlaps ─── */
+@media (max-width:600px){
+  #maple-home .stage{min-height:0;display:flex;flex-direction:column;align-items:center;gap:14px;padding:64px 14px 18px}
+  #maple-home .stage > svg{top:40%;width:min(300px,80%)}
+  #maple-home .stage .mh2-ring{top:40%;width:min(300px,80%)}
+  #maple-home .stage .hero-card{position:relative;left:auto;top:auto;margin:0;width:min(300px,86%);max-width:none;z-index:2}
+  #maple-home .stage .mh2-demo{position:absolute;left:14px;top:14px;transform:none}
+  #maple-home .stage .mh2-chip.c1,#maple-home .stage .mh2-chip.c2{position:relative;top:auto;left:auto;right:auto;bottom:auto;width:min(300px,86%);z-index:3}
+  #maple-home .stage .theme-pick{position:relative;left:auto;right:auto;bottom:auto;width:100%;max-width:none;z-index:3;
+    background:#0b141b;border:1px solid var(--fx-line);padding:14px;box-sizing:border-box}
+  :root{--fx-glass-hi:color-mix(in srgb,#0b141b 94%,transparent)}
+  .dock{-webkit-backdrop-filter:blur(28px);backdrop-filter:blur(28px)}
+}
+
+/* ─── Character pass: texture, HUD corners, a cyan band, numbered features ─── */
+body{
+  background-image:
+    radial-gradient(1100px 620px at 88% -10%,color-mix(in srgb,var(--fx-cyan) 26%,transparent),transparent 65%),
+    radial-gradient(800px 500px at -8% 60%,color-mix(in srgb,var(--fx-cyan) 12%,transparent),transparent 70%),
+    repeating-linear-gradient(135deg,color-mix(in srgb,#fff 2.2%,transparent) 0 1px,transparent 1px 14px),
+    linear-gradient(color-mix(in srgb,#fff 4%,transparent) 1px,transparent 1px),
+    linear-gradient(90deg,color-mix(in srgb,#fff 4%,transparent) 1px,transparent 1px);
+  background-size:auto,auto,auto,56px 56px,56px 56px;
+}
+/* outlined second headline line gives the poster a second voice */
+#maple-home .mh-title span:nth-child(2){color:transparent;-webkit-text-stroke:2px var(--fx-cyan);text-shadow:none}
+#maple-home .mh-title .mh2-grad{-webkit-text-stroke:0}
+
+/* stage: HUD corner brackets */
+#maple-home .stage::before,#maple-home .stage::after{
+  content:"";position:absolute;width:44px;height:44px;border:2px solid var(--fx-cyan);pointer-events:none;z-index:4;
+}
+#maple-home .stage::before{top:-1px;left:-1px;border-right:0;border-bottom:0}
+#maple-home .stage::after{bottom:-1px;right:-1px;border-left:0;border-top:0}
+
+/* the game ticker becomes a tilted solid band */
+.ticker.mh2-ticker{
+  position:relative;transform:rotate(-2deg);margin:48px -4vw 0;padding:22px 0;
+  background:var(--fx-cyan);border:0;color:#031018;box-shadow:0 24px 60px -30px var(--accent-glow,rgba(34,211,238,.8));
+}
+.ticker.mh2-ticker .gt{background:#031018;color:#e6f7fb;border:0}
+.ticker.mh2-ticker .gt b{color:var(--fx-cyan)}
+
+/* features: big outlined index numbers */
+.bento.mh2-bento{counter-reset:bx}
+.bento.mh2-bento > *{counter-increment:bx;position:relative}
+.bento.mh2-bento > *::before{
+  content:"0" counter(bx);display:block;font-family:var(--fx-display);font-size:clamp(48px,6vw,84px);line-height:1;
+  color:transparent;-webkit-text-stroke:1.5px color-mix(in srgb,var(--fx-cyan) 70%,transparent);margin-bottom:14px;
+}
+.bento.mh2-bento > *:first-child::before{color:var(--fx-cyan);-webkit-text-stroke:0}
+.bento.mh2-bento > *:hover::before{-webkit-text-stroke:0;color:var(--fx-cyan)}
+
+/* headings get a cyan rule and a bolder kicker */
+.sec-head.mh2-head{border-bottom:2px solid var(--fx-cyan);padding-bottom:26px}
+#maple-home .mh2-kicker{background:var(--fx-cyan);color:#031018;padding:6px 12px;border:0}

@@ -1,0 +1,24 @@
+/* M-ID · v36-23 · smoothness on phones and tablets
+ * Backdrop blur on many layers is repainted by the browser on every animation frame and on every scroll, which makes the
+ * whole page flicker. On touch screens the glass panels keep their translucent fill and lose only the blur, and CSS blur
+ * filters on background glows are turned off. Desktop keeps the full look. Remove this file to restore the blur. */
+@media (hover: none), (max-width: 1024px) {
+  *, *::before, *::after {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .mpx-bg img, .dk-blob, .mh2-aura i, body::after { filter: none !important; }
+  .dk-blob, .mh2-aura i { mix-blend-mode: normal !important; }
+}
+
+/* v36-23: the full-screen background grid on every page drifted forever (a 24 s animation over a masked, full-screen
+ * layer), so the browser repainted the whole screen on every frame. The grid stays, still. */
+.grid-bg:before { animation: none !important; }
+
+/* v36-23: music player. The blurred cover behind the full player, the blur on the player panels and the per-line
+ * will-change on lyrics made the player repaint its whole layer every second while it played. The player keeps its
+ * cover art, lyrics and controls; the blur and the extra layers are removed. */
+.mpx-bg { display: none !important; }
+.mpx-sheet, .mpx-mini { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.mpx-lines li, .mpx-lines { will-change: auto !important; }
+.mpx-lbody { contain: none !important; }
