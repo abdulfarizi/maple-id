@@ -38,6 +38,8 @@ impl Api {
 
     async fn send(&self, method: reqwest::Method, path: &str, session: Option<&Session>, body: Option<Value>) -> Result<Value, ApiError> {
         let url = format!("{}{path}", self.base.trim_end_matches('/'));
+        let method_name = method.as_str().to_string();
+        let bridge_body = body.clone();
         let mut req = self.client.request(method, url);
         if let Some(s) = session {
             req = req.bearer_auth(&s.access_token);
@@ -45,11 +47,24 @@ impl Api {
         if let Some(body) = body {
             req = req.json(&body);
         }
-        let res = req.send().await.map_err(|_| ApiError { message: "Could not reach M-ID. Check your connection.".into() })?;
+        let res = req.send().await;
+        let needs_bridge = match &res {
+            Ok(response) => {
+                let kind = response.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
+                !kind.contains("json")
+            }
+            Err(_) => true,
+        };
+        if needs_bridge {
+            return crate::bridge::handle(&method_name, path, session, bridge_body).await;
+        }
+        let res = res.unwrap();
         let status = res.status();
         let data = res.json::<Value>().await.unwrap_or(json!({}));
         if status.is_success() {
             Ok(data)
+        } else if data.get("error").is_none() && data.get("msg").is_none() {
+            crate::bridge::handle(&method_name, path, session, bridge_body).await
         } else {
             let message = data.get("error").or(data.get("msg")).and_then(Value::as_str).unwrap_or("Something went wrong.").to_string();
             Err(ApiError { message })

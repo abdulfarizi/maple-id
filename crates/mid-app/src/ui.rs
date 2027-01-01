@@ -294,8 +294,10 @@ fn Login() -> Element {
     let mut msg = use_signal(String::new);
     let nav = use_navigator();
     rsx! {
-        div { class: "panel", style: "max-width:460px;margin:0 auto",
-            h1 { if mode() == "signup" { "Create account" } else if mode() == "forgot" { "Reset password" } else { "Welcome back" } }
+        div { class: "panel auth-card",
+            p { class: "chip", "M-ID" }
+            h1 { if mode() == "signup" { "Create your card" } else if mode() == "forgot" { "Reset password" } else { "Welcome back" } }
+            p { class: "lede", if mode() == "signup" { "Pick a link, then fill the card in Studio." } else if mode() == "forgot" { "We will email a reset link if that account exists." } else { "Log in to open Studio, the feed, and messages." } }
             div { class: "tabs",
                 button { class: if mode()=="login" {"chip on"} else {"chip"}, onclick: move |_| mode.set("login".into()), "Log in" }
                 button { class: if mode()=="signup" {"chip on"} else {"chip"}, onclick: move |_| mode.set("signup".into()), "Sign up" }
