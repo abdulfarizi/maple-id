@@ -55,6 +55,7 @@ struct Ctx {
     menu: Signal<bool>,
     compose: Signal<bool>,
     feed_tick: Signal<u32>,
+    widget: Signal<bool>,
 }
 
 #[component]
@@ -68,7 +69,8 @@ pub fn App() -> Element {
     let menu = use_signal(|| false);
     let compose = use_signal(|| false);
     let feed_tick = use_signal(|| 0u32);
-    use_context_provider(|| Ctx { api, session, me, mode, toast, now, menu, compose, feed_tick });
+    let widget = use_signal(|| false);
+    use_context_provider(|| Ctx { api, session, me, mode, toast, now, menu, compose, feed_tick, widget });
 
     use_effect(move || {
         let api = api();
@@ -136,6 +138,8 @@ pub fn App() -> Element {
         document::Script { src: "/old/maple-collections.js" }
         document::Script { src: "/old/maple-pay.js" }
         document::Script { src: "/old/maple-player.js" }
+        document::Script { src: "/old/maple-frames.js" }
+        document::Script { src: "/old/maple-deck.js" }
         document::Link { rel: "stylesheet", href: "/old/maple-pager.css" }
         document::Link { rel: "stylesheet", href: "/old/studio.css" }
         document::Link { rel: "stylesheet", href: "/old/maple-design.css" }
@@ -210,7 +214,7 @@ fn Shell() -> Element {
                             let next = if (ctx.mode)() == "light" { "dark" } else { "light" };
                             let _ = e;
                             spawn(async move {
-                                let script = format!("(function(){{var root=document.documentElement;var next='{next}';var b=document.querySelector('.mode-switch');var box=b?b.getBoundingClientRect():{{left:innerWidth-40,top:20,width:38,height:38}};var x=Math.round(box.left+box.width/2),y=Math.round(box.top+box.height/2);var r=Math.ceil(Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y)));if(!document.startViewTransition){{root.setAttribute('data-mode',next);return;}}root.classList.add('mode-vt','mode-swap');var vt=document.startViewTransition(function(){{root.setAttribute('data-mode',next);}});vt.ready.then(function(){{root.animate({{clipPath:['circle(0px at '+x+'px '+y+'px)','circle('+r+'px at '+x+'px '+y+'px)']}},{{duration:420,easing:'cubic-bezier(.3,.7,.3,1)',fill:'forwards',pseudoElement:'::view-transition-new(root)'}});}});vt.finished.finally(function(){{root.classList.remove('mode-vt','mode-swap');}});}})()");
+                                let script = format!("document.documentElement.setAttribute('data-mode','{next}')");
                                 let _ = document::eval(&script).await;
                             });
                             save_mode(next);
@@ -318,7 +322,7 @@ fn Shell() -> Element {
                 img { class: "leaf-ico leaf-img", src: "/icon-192.png", alt: "", width: "30", height: "30" }
                 span { "M-ID · Tap · Scan · Connect" }
             }
-            nav { class: "dock", aria_label: "Main",
+            nav { class: if (ctx.widget)() || (ctx.compose)() { "dock away" } else { "dock" }, aria_label: "Main",
                 Link { to: Route::Home {}, class: if matches!(route, Route::Home {}) { "dock-i on" } else { "dock-i" },
                     i { class: "fa-solid fa-house" }
                     span { "Home" }
@@ -328,7 +332,7 @@ fn Shell() -> Element {
                     span { "Explore" }
                 }
                 if signed {
-                    button { class: "dock-post", r#type: "button", aria_label: "Create a post", title: "Create a post", onclick: move |_| ctx.compose.set(true),
+                    button { class: "dock-post", r#type: "button", aria_label: "Create a post", title: "Create a post", onclick: move |_| { ctx.compose.set(true); ctx.widget.set(true); },
                         i { class: "fa-solid fa-plus", "aria-hidden": "true" }
                     }
                 }
@@ -366,7 +370,7 @@ fn ComposeSheet() -> Element {
     let mut note = use_signal(String::new);
     let nav = use_navigator();
     rsx! {
-        div { class: "sheet", onclick: move |_| ctx.compose.set(false),
+        div { class: "sheet", onclick: move |_| { ctx.compose.set(false); ctx.widget.set(false); },
             div { class: "sheet-card", onclick: move |e| e.stop_propagation(),
                 h2 { "New post" }
                 input { placeholder: "Title", value: "{title}", oninput: move |e| title.set(e.value()) }
@@ -391,7 +395,7 @@ fn ComposeSheet() -> Element {
                 }
                 p { class: "err", "{note}" }
                 div { class: "row",
-                    button { class: "btn ghost", onclick: move |_| ctx.compose.set(false), "Cancel" }
+                    button { class: "btn ghost", onclick: move |_| { ctx.compose.set(false); ctx.widget.set(false); }, "Cancel" }
                     button { class: "btn", onclick: move |_| {
                         let api = (ctx.api)();
                         let s = (ctx.session)();
@@ -424,6 +428,7 @@ fn ComposeSheet() -> Element {
                             match api.post("/api/forum/posts", s.as_ref(), payload).await {
                                 Ok(_) => {
                                     ctx.compose.set(false);
+                                    ctx.widget.set(false);
                                     ctx.feed_tick.set((ctx.feed_tick)() + 1);
                                     nav.push(Route::Feed {});
                                 }
@@ -861,17 +866,26 @@ fn Feed() -> Element {
                                         let id = text(&post, "id");
                                         let liked = post.get("liked").and_then(Value::as_bool).unwrap_or(false);
                                         move |_| {
+                                            let mut next = posts();
+                                            for post in next.iter_mut() {
+                                                if text(post, "id") == id {
+                                                    let likes = post.get("likes").and_then(Value::as_i64).unwrap_or(0);
+                                                    post["liked"] = json!(!liked);
+                                                    post["likes"] = json!(if liked { (likes - 1).max(0) } else { likes + 1 });
+                                                }
+                                            }
+                                            posts.set(next);
                                             let api = (ctx.api)();
                                             let s = (ctx.session)();
                                             let id = id.clone();
                                             spawn(async move {
                                                 let path = format!("/api/forum/posts/{id}/like");
-                                                let _ = if liked { api.delete(&path, s.as_ref()).await } else { api.post(&path, s.as_ref(), json!({})).await };
-                                                reload();
+                                                let result = if liked { api.delete(&path, s.as_ref()).await } else { api.post(&path, s.as_ref(), json!({})).await };
+                                                if result.is_err() { reload(); }
                                             });
                                         }
                                     }, if post.get("liked").and_then(Value::as_bool)==Some(true) { "♥ " } else { "♡ " } "{num(&post, \"likes\")}" }
-                                    span { class: "fm-rail-btn", "💬 {num(&post, \"comments\")}" }
+                                    CommentBox { post_id: text(&post, "id") }
                                     Link { to: Route::Thread { slug: slug.clone() }, class: "fm-rail-btn", aria_label: "Message", "✉" }
                                 }
                             }
@@ -933,15 +947,17 @@ fn split_post(post: &Value) -> (String, String, String) {
 
 #[component]
 fn CommentBox(post_id: String) -> Element {
-    let ctx = use_context::<Ctx>();
+    let mut ctx = use_context::<Ctx>();
     let mut open = use_signal(|| false);
     let mut comments = use_signal(Vec::<Value>::new);
     let mut draft = use_signal(String::new);
     let post_for_open = post_id.clone();
     rsx! {
-        button { class: "btn ghost", onclick: move |_| {
-            open.set(!open());
-            if !open() { return; }
+        button { class: "fm-rail-btn", r#type: "button", aria_label: "Comments", onclick: move |_| {
+            let next = !open();
+            open.set(next);
+            ctx.widget.set(next);
+            if !next { return; }
             let api = (ctx.api)();
             let s = (ctx.session)();
             let id = post_for_open.clone();
@@ -950,23 +966,37 @@ fn CommentBox(post_id: String) -> Element {
                     comments.set(v.get("comments").and_then(Value::as_array).cloned().unwrap_or_default());
                 }
             });
-        }, if open() { "Hide comments" } else { "Comments" } }
+        }, "💬" }
         if open() {
-            for c in comments() {
-                p { strong { "{text(&c, \"name\")}" } " {text(&c, \"body\")}" }
-            }
-            div { class: "row",
-                input { value: "{draft}", oninput: move |e| draft.set(e.value()), placeholder: "Write a comment" }
-                button { class: "btn", onclick: move |_| {
-                    let api = (ctx.api)();
-                    let s = (ctx.session)();
-                    let id = post_id.clone();
-                    let body = draft();
-                    spawn(async move {
-                        let _ = api.post(&format!("/api/forum/posts/{id}/comments"), s.as_ref(), json!({"body": body})).await;
-                        draft.set(String::new());
-                    });
-                }, "Send" }
+            div { class: "sheet fm-comments", onclick: move |_| { open.set(false); ctx.widget.set(false); },
+                div { class: "sheet-card", onclick: move |e| e.stop_propagation(),
+                    div { class: "fm-sheet-head",
+                        strong { "Comments" }
+                        button { class: "btn ghost", r#type: "button", onclick: move |_| { open.set(false); ctx.widget.set(false); }, "Close" }
+                    }
+                    if comments().is_empty() { p { class: "hint", "No comments yet. Be the first." } }
+                    for c in comments() {
+                        p { strong { "{text(&c, \"name\")}" } " {text(&c, \"body\")}" }
+                    }
+                    div { class: "row",
+                        input { value: "{draft}", oninput: move |e| draft.set(e.value()), placeholder: "Add a comment" }
+                        button { class: "btn btn-accent", r#type: "button", onclick: move |_| {
+                            let api = (ctx.api)();
+                            let s = (ctx.session)();
+                            let id = post_id.clone();
+                            let body = draft();
+                            spawn(async move {
+                                if body.trim().is_empty() { return; }
+                                if api.post(&format!("/api/forum/posts/{id}/comments"), s.as_ref(), json!({"body": body})).await.is_ok() {
+                                    draft.set(String::new());
+                                    if let Ok(v) = api.get(&format!("/api/forum/posts/{id}/comments"), s.as_ref()).await {
+                                        comments.set(v.get("comments").and_then(Value::as_array).cloned().unwrap_or_default());
+                                    }
+                                }
+                            });
+                        }, "Send" }
+                    }
+                }
             }
         }
     }
@@ -979,9 +1009,12 @@ fn Profile(slug: String) -> Element {
     let mut note = use_signal(String::new);
     let mut ask = use_signal(String::new);
     use_effect(move || {
-        if profile().is_none() { return; }
+        let Some(p) = profile() else { return; };
+        let packed = serde_json::to_string(&p).unwrap_or_else(|_| "{}".into());
+        let layout = text(&p, "layout");
         spawn(async move {
-            let _ = document::eval("window.MX&&window.MX.fill(document.getElementById('app'))").await;
+            let script = format!("(function(){{var p={packed};var n=0;function go(){{var root=document.getElementById('app');try{{if(window.MX&&window.MX.fill)window.MX.fill(root);if(window.dgFrames&&window.dgFrames.rescan)window.dgFrames.rescan();if('{layout}'==='deck'&&root&&!document.querySelector('.dk-deck')){{if(window.dgDeck)window.dgDeck(root,p,{{}});else if(n++<20)setTimeout(go,100);}}}}catch(e){{console.warn(e);}}}}go();}})()");
+            let _ = document::eval(&script).await;
         });
     });
     use_effect({
@@ -1018,7 +1051,13 @@ fn Profile(slug: String) -> Element {
             if text(&p, "layout") == "star" {
                 StarCard { profile: p.clone() }
             }
-            div { class: if text(&p, "layout") == "star" { "card-page star-hidden" } else { "card-page" }, "data-theme": "{text(&p, \"theme\")}", "data-cstyle": if text(&p, "cardStyle").is_empty() { "default".to_string() } else { text(&p, "cardStyle") },
+            div { class: if text(&p, "layout") == "star" { "card-page star-hidden" } else if text(&p, "layout") == "builder" { "card-page canvas-page" } else { "card-page" }, "data-theme": "{text(&p, \"theme\")}", "data-cstyle": if text(&p, "cardStyle").is_empty() { "default".to_string() } else { text(&p, "cardStyle") },
+            if text(&p, "layout") == "builder" {
+                if p.get("blocks").and_then(Value::as_array).map(|a| a.is_empty()).unwrap_or(true) {
+                    p { class: "hint", "This free canvas is empty. Open Studio and add something to it." }
+                }
+                BuilderView { blocks: p.get("blocks").cloned().unwrap_or(json!([])) }
+            }
             div { class: "pc-left",
             article { class: "idcard", "data-theme": "{text(&p, \"theme\")}", "data-frame": "{text(&p, \"frame\")}", "data-shape": "{text(&p, \"avatarShape\")}",
                 div { class: "idcard-banner",
@@ -1042,7 +1081,7 @@ fn Profile(slug: String) -> Element {
                         if p.get("showVisits").and_then(Value::as_bool) != Some(false) {
                             span { class: "visits", title: "Visits",
                                 i { class: "fa-solid fa-eye" }
-                                span { "{num(&p, \"visits\")}" }
+                                span { "data-visits": "", "{num(&p, \"visits\")}" }
                             }
                         }
                         div { class: "avatar", "data-adeco": "{text(&p, \"avatarDeco\")}",
@@ -1056,7 +1095,7 @@ fn Profile(slug: String) -> Element {
                             }
                             if !text(&p, "role").is_empty() { p { "{text(&p, \"role\")}" } }
                         }
-                        button { class: "like", r#type: "button", aria_label: "Like this card", onclick: {
+                        button { class: "like", "data-act": "like", r#type: "button", aria_label: "Like this card", onclick: {
                             let slug = slug.clone();
                             move |_| {
                                 let api = (ctx.api)();
@@ -1076,7 +1115,7 @@ fn Profile(slug: String) -> Element {
                     if !text(&p, "bio").is_empty() { p { class: "bio", "{text(&p, \"bio\")}" } }
                     dl { class: "facts",
                         div { dt { "Based in" } dd { if text(&p, "city").is_empty() { "—" } else { "{text(&p, \"city\")}" } } }
-                        div { dt { "Their time" } dd { class: "mono", if text(&p, "timezone").is_empty() { "—" } else { "{text(&p, \"timezone\").replace('_', \" \")}" } } }
+                        div { dt { "Their time" } dd { class: "mono", "data-clock": "", if text(&p, "timezone").is_empty() { "—" } else { "{text(&p, \"timezone\").replace('_', \" \")}" } } }
                     }
                     div { class: "mrz", "aria-hidden": "true",
                         span { "MAPLE ID {slug}" }
@@ -1180,9 +1219,6 @@ fn Profile(slug: String) -> Element {
                             }
                         }
                     }
-                }
-                if text(&p, "layout") == "builder" {
-                    BuilderView { blocks: p.get("blocks").cloned().unwrap_or(json!([])) }
                 }
                 section { class: "list note-box",
                     h2 { span { "Leave a note" } }
@@ -1390,12 +1426,80 @@ fn Collection(title: String, items: Value, profile: Value) -> Element {
 }
 
 #[component]
+fn StudioPreview(profile: Value, layout: String, style: String) -> Element {
+    let d = profile;
+    rsx! {
+        div { class: "preview-inner", "data-theme": "{text(&d, \"theme\")}", "data-cstyle": "{style}",
+            div { class: if layout == "builder" { "card-page canvas-page" } else { "card-page" },
+                if layout == "builder" {
+                    BuilderView { blocks: d.get("blocks").cloned().unwrap_or(json!([])) }
+                }
+                article { class: "idcard", "data-theme": "{text(&d, \"theme\")}", "data-frame": "{text(&d, \"frame\")}",
+                    div { class: "idcard-banner",
+                        if !text(&d, "banner").is_empty() { img { src: "{text(&d, \"banner\")}", alt: "" } }
+                        div { class: "foil" }
+                    }
+                    div { class: "idcard-body",
+                        div { class: "idcard-head",
+                            span { class: "visits", title: "Visits",
+                                i { class: "fa-solid fa-eye" }
+                                span { "data-visits": "", "{num(&d, \"visits\")}" }
+                            }
+                            div { class: "avatar",
+                                div { class: "avatar-inner",
+                                    if text(&d, "avatar").is_empty() { span { "{text(&d, \"name\").chars().next().unwrap_or('M')}" } } else { img { src: "{text(&d, \"avatar\")}", alt: "" } }
+                                }
+                            }
+                            div { class: "who",
+                                h1 { "{text(&d, \"name\")}" }
+                                p { "{text(&d, \"role\")}" }
+                            }
+                            button { class: "like", "data-act": "like", r#type: "button", aria_label: "Like this card",
+                                i { class: "fa-solid fa-heart" }
+                                span { "{num(&d, \"likes\")}" }
+                            }
+                        }
+                        p { class: "bio", "{text(&d, \"bio\")}" }
+                        dl { class: "facts",
+                            div { dt { "Based in" } dd { "{text(&d, \"city\")}" } }
+                            div { dt { "Their time" } dd { class: "mono", "data-clock": "", if text(&d, "timezone").is_empty() { "—" } else { "{text(&d, \"timezone\").replace('_', \" \")}" } } }
+                        }
+                    }
+                }
+                div { class: "actions",
+                    button { class: "btn btn-accent grow", r#type: "button", "Save contact" }
+                    button { class: "btn icon", r#type: "button", aria_label: "Copy link", i { class: "fa-solid fa-link" } }
+                    button { class: "btn icon", r#type: "button", aria_label: "Share", i { class: "fa-solid fa-share-nodes" } }
+                    button { class: "btn icon", r#type: "button", aria_label: "Play music", i { class: "fa-solid fa-play" } }
+                }
+                div { class: "reactions",
+                    button { r#type: "button", "🔥" }
+                    button { r#type: "button", "💜" }
+                    button { r#type: "button", "😂" }
+                    button { r#type: "button", "👏" }
+                }
+                if d.get("musicOn").and_then(Value::as_bool) != Some(false) {
+                    Collection { title: if text(&d,"musicTitle").is_empty() {"Music I like".into()} else { text(&d,"musicTitle") }, items: d.get("musicLikes").cloned().unwrap_or(json!([])), profile: d.clone() }
+                }
+                if d.get("animeOn").and_then(Value::as_bool) != Some(false) {
+                    Collection { title: if text(&d,"animeTitle").is_empty() {"Anime".into()} else { text(&d,"animeTitle") }, items: d.get("anime").cloned().unwrap_or(json!([])), profile: d.clone() }
+                }
+            }
+        }
+    }
+}
+
+#[component]
 fn BuilderView(blocks: Value) -> Element {
     rsx! {
-        div { class: "canvas", style: "margin-top:14px",
+        div { class: "canvas",
             for b in blocks.as_array().cloned().unwrap_or_default() {
-                div { class: "block", style: "left:{num(&b,\"x\")}px;top:{num(&b,\"y\")}px;width:{num(&b,\"w\")}px;height:{num(&b,\"h\")}px;color:{text(&b,\"c\")}",
-                    "{text(&b, \"txt\")}"
+                div { class: "block", style: "left:{num(&b,\"x\")}px;top:{num(&b,\"y\")}px;width:{num(&b,\"w\")}px;height:{num(&b,\"h\")}px;color:{text(&b,\"c\")};font-size:{num(&b,\"fs\")}px",
+                    if text(&b, "t") == "img" && !text(&b, "src").is_empty() {
+                        img { src: "{text(&b, \"src\")}", alt: "" }
+                    } else {
+                        "{text(&b, \"txt\")}"
+                    }
                 }
             }
         }
@@ -1465,6 +1569,7 @@ fn Studio() -> Element {
     let mut hydrated = use_signal(|| false);
     let mut qr_open = use_signal(|| false);
     use_effect(move || {
+        ctx.widget.set(qr_open());
         if !qr_open() { return; }
         let slug = text(&draft(), "slug");
         spawn(async move {
@@ -1479,6 +1584,19 @@ fn Studio() -> Element {
             draft.set(p);
             hydrated.set(true);
         }
+    });
+    use_effect(move || {
+        let d = draft();
+        let layout = {
+            let s = text(&d, "layout");
+            if s.is_empty() { "basic".to_string() } else { s }
+        };
+        let packed = serde_json::to_string(&d).unwrap_or_else(|_| "{}".into());
+        let _open = view();
+        spawn(async move {
+            let script = format!("(function(){{var p={packed};var n=0;function go(){{var root=document.getElementById('preview');try{{if(window.dgFrames&&window.dgFrames.rescan)window.dgFrames.rescan();if('{layout}'==='deck'&&root&&!root.querySelector('.dk-deck')&&root.querySelector('.idcard')){{if(window.dgDeck)window.dgDeck(root,p,{{preview:true}});else if(n++<30)setTimeout(go,80);}}}}catch(e){{console.warn(e);}}}}setTimeout(go,80);}})()");
+            let _ = document::eval(&script).await;
+        });
     });
     let shop_tab = tab() == "shop";
     use_effect(move || {
@@ -1545,8 +1663,8 @@ fn Studio() -> Element {
                 }
             }
             div { class: "st-switch", role: "tablist",
-                button { class: if view()=="edit" { "on" } else { "" }, r#type: "button", role: "tab", onclick: move |_| view.set("edit".into()), i { class: "fa-solid fa-pen" } " Edit" }
-                button { class: if view()=="preview" { "on" } else { "" }, r#type: "button", role: "tab", onclick: move |_| view.set("preview".into()), i { class: "fa-solid fa-mobile-screen" } " Preview" }
+                button { class: if view()=="edit" { "on" } else { "" }, r#type: "button", role: "tab", onclick: move |_| { view.set("edit".into()); ctx.widget.set(false); }, i { class: "fa-solid fa-pen" } " Edit" }
+                button { class: if view()=="preview" { "on" } else { "" }, r#type: "button", role: "tab", onclick: move |_| { view.set("preview".into()); ctx.widget.set(true); }, i { class: "fa-solid fa-mobile-screen" } " Preview" }
             }
             div { class: "studio-grid",
                 form { id: "editor", class: "editor", onsubmit: move |e| e.prevent_default(),
@@ -1702,7 +1820,8 @@ fn Studio() -> Element {
                         }
                         fieldset { hidden: layout!="builder",
                             legend { "Free canvas" }
-                            p { class: "hint", "Build your card like a blank page. Drag elements anywhere, resize them, change colours and fonts." }
+                            p { class: "hint", "Build your card like a blank page. Add text here, or open the builder for photos, buttons, and shapes." }
+                            CanvasBits { blocks: d.get("blocks").cloned().unwrap_or(json!([])), onchange: move |v| set_value(&mut draft, "blocks", v) }
                             Link { to: Route::Builder {}, class: "btn btn-accent", i { class: "fa-solid fa-wand-magic-sparkles" } " Open page builder" }
                         }
                         fieldset {
@@ -1999,32 +2118,17 @@ fn Studio() -> Element {
                 aside { class: "preview",
                     p { class: "eyebrow", "Live preview" }
                     div { id: "preview",
-                        div { class: "preview-inner", "data-theme": "{text(&d, \"theme\")}", "data-cstyle": "{style}",
-                            div { class: "card-page",
-                                article { class: "idcard", "data-theme": "{text(&d, \"theme\")}", "data-frame": "{text(&d, \"frame\")}",
-                                    div { class: "idcard-banner",
-                                        if !text(&d, "banner").is_empty() { img { src: "{text(&d, \"banner\")}", alt: "" } }
-                                        div { class: "foil" }
-                                    }
-                                    div { class: "idcard-body",
-                                        div { class: "idcard-head",
-                                            div { class: "avatar",
-                                                div { class: "avatar-inner",
-                                                    if text(&d, "avatar").is_empty() { span { "{text(&d, \"name\").chars().next().unwrap_or('M')}" } } else { img { src: "{text(&d, \"avatar\")}", alt: "" } }
-                                                }
-                                            }
-                                            div { class: "who",
-                                                h1 { "{text(&d, \"name\")}" }
-                                                p { "{text(&d, \"role\")}" }
-                                            }
-                                        }
-                                        p { class: "bio", "{text(&d, \"bio\")}" }
-                                        dl { class: "facts",
-                                            div { dt { "Based in" } dd { "{text(&d, \"city\")}" } }
-                                            div { dt { "Their time" } dd { "{text(&d, \"timezone\").replace('_', \" \")}" } }
-                                        }
-                                    }
-                                }
+                        if layout == "deck" {
+                            div { class: "preview-deck",
+                                StudioPreview { profile: d.clone(), layout: layout.clone(), style: style.clone() }
+                            }
+                        } else if layout == "builder" {
+                            div { class: "preview-builder",
+                                StudioPreview { profile: d.clone(), layout: layout.clone(), style: style.clone() }
+                            }
+                        } else {
+                            div { class: "preview-basic",
+                                StudioPreview { profile: d.clone(), layout: layout.clone(), style: style.clone() }
                             }
                         }
                     }
@@ -2032,16 +2136,35 @@ fn Studio() -> Element {
             }
         }
         if qr_open() {
-            div { class: "sheet studio-qr-sheet", onclick: move |_| qr_open.set(false),
+            div { class: "sheet studio-qr-sheet", onclick: move |_| { qr_open.set(false); ctx.widget.set(false); },
                 div { class: "sheet-card", onclick: move |e| e.stop_propagation(),
                     p { class: "eyebrow", "Your card QR" }
                     div { class: "studio-qr" }
-                    button { class: "btn", r#type: "button", onclick: move |_| qr_open.set(false), "Close" }
+                    p { class: "studio-qr-link", "m-id.site/{slug}" }
+                    div { class: "studio-qr-actions",
+                        button { class: "btn btn-accent", r#type: "button", onclick: {
+                            let slug = slug.clone();
+                            move |_| {
+                                let slug = slug.clone();
+                                spawn(async move {
+                                    let url = format!("https://m-id.site/{slug}");
+                                    let script = format!("navigator.clipboard.writeText({})", serde_json::to_string(&url).unwrap_or_else(|_| "\"\"".into()));
+                                    let _ = document::eval(&script).await;
+                                    flash(ctx.toast, "Link copied");
+                                });
+                            }
+                        }, "Copy link" }
+                        button { class: "btn", r#type: "button", onclick: move |_| { qr_open.set(false); ctx.widget.set(false); }, "Close" }
+                    }
                 }
             }
         }
     }
 }
+fn query_escape(value: &str) -> String {
+    url::form_urlencoded::byte_serialize(value.as_bytes()).collect()
+}
+
 fn set_field(draft: &mut Signal<Value>, key: &str, value: String) {
     set_value(draft, key, json!(value));
 }
@@ -2059,11 +2182,12 @@ fn Field(label: String, value: String, onchange: EventHandler<String>) -> Elemen
 #[component]
 fn PairList(label: String, rows: Value, onchange: EventHandler<Value>) -> Element {
     let mut list = use_signal(|| rows.as_array().cloned().unwrap_or_default());
-    let incoming = rows.clone();
-    use_effect(move || {
-        let next = incoming.as_array().cloned().unwrap_or_default();
-        if list() != next { list.set(next); }
-    });
+    let stamp = rows.to_string();
+    let mut seen = use_signal(|| stamp.clone());
+    if seen() != stamp {
+        seen.set(stamp);
+        list.set(rows.as_array().cloned().unwrap_or_default());
+    }
     rsx! {
         for (i, row) in list().into_iter().enumerate() {
             div { class: "pair-box",
@@ -2103,25 +2227,40 @@ fn PairList(label: String, rows: Value, onchange: EventHandler<Value>) -> Elemen
 fn MusicEditor(items: Value, onchange: EventHandler<Value>) -> Element {
     let ctx = use_context::<Ctx>();
     let mut list = use_signal(|| items.as_array().cloned().unwrap_or_default());
-    let incoming = items.clone();
-    use_effect(move || {
-        let next = incoming.as_array().cloned().unwrap_or_default();
-        if list() != next { list.set(next); }
-    });
+    let stamp = items.to_string();
+    let mut seen = use_signal(|| stamp.clone());
+    if seen() != stamp {
+        seen.set(stamp);
+        list.set(items.as_array().cloned().unwrap_or_default());
+    }
     let mut link = use_signal(String::new);
     rsx! {
         div { class: "row",
-            input { placeholder: "YouTube or Spotify link", value: "{link}", oninput: move |e| link.set(e.value()) }
+            input { placeholder: "Song, album, or playlist link", value: "{link}", oninput: move |e| link.set(e.value()) }
             button { class: "btn", onclick: move |_| {
                 let api = (ctx.api)();
                 let raw = link();
                 spawn(async move {
-                    let meta = if raw.contains("spotify") {
-                        api.get(&format!("/api/spotify-meta?url={raw}"), None).await.unwrap_or(json!({}))
-                    } else {
-                        api.get(&format!("/api/yt-meta?url={raw}"), None).await.unwrap_or(json!({}))
-                    };
+                    let encoded = query_escape(&raw);
+                    let list_link = raw.contains("/album/") || raw.contains("/playlist/") || raw.contains("list=");
                     let mut next = list();
+                    if list_link {
+                        if let Ok(v) = api.get(&format!("/api/album-tracks?url={encoded}"), None).await {
+                            let tracks = v.get("tracks").and_then(Value::as_array).cloned().unwrap_or_default();
+                            if !tracks.is_empty() {
+                                next.extend(tracks);
+                                list.set(next.clone());
+                                onchange.call(json!(next));
+                                link.set(String::new());
+                                return;
+                            }
+                        }
+                    }
+                    let meta = if raw.contains("spotify") {
+                        api.get(&format!("/api/spotify-meta?url={encoded}"), None).await.unwrap_or(json!({}))
+                    } else {
+                        api.get(&format!("/api/yt-meta?url={encoded}"), None).await.unwrap_or(json!({}))
+                    };
                     let url = if text(&meta, "url").is_empty() { raw.clone() } else { text(&meta, "url") };
                     let title = if text(&meta, "title").is_empty() { raw.clone() } else { text(&meta, "title") };
                     next.push(json!({"url": url, "title": title, "artist": text(&meta, "artist"), "art": text(&meta, "art")}));
@@ -2134,27 +2273,70 @@ fn MusicEditor(items: Value, onchange: EventHandler<Value>) -> Element {
                 let api = (ctx.api)();
                 let raw = link();
                 spawn(async move {
-                    if let Ok(v) = api.get(&format!("/api/album-tracks?url={raw}"), None).await {
-                        let mut next = list();
-                        next.extend(v.get("tracks").and_then(Value::as_array).cloned().unwrap_or_default());
-                        list.set(next.clone());
-                        onchange.call(json!(next));
+                    let encoded = query_escape(&raw);
+                    match api.get(&format!("/api/album-tracks?url={encoded}"), None).await {
+                        Ok(v) => {
+                            let tracks = v.get("tracks").and_then(Value::as_array).cloned().unwrap_or_default();
+                            if tracks.is_empty() {
+                                flash(ctx.toast, "That album could not be split. Add keeps the whole album.");
+                                return;
+                            }
+                            let mut next = list();
+                            next.extend(tracks);
+                            list.set(next.clone());
+                            onchange.call(json!(next));
+                            link.set(String::new());
+                        }
+                        Err(_) => {
+                            let meta = if raw.contains("spotify") {
+                                api.get(&format!("/api/spotify-meta?url={encoded}"), None).await.unwrap_or(json!({}))
+                            } else {
+                                api.get(&format!("/api/yt-meta?url={encoded}"), None).await.unwrap_or(json!({}))
+                            };
+                            let mut next = list();
+                            let url = if text(&meta, "url").is_empty() { raw.clone() } else { text(&meta, "url") };
+                            let title = if text(&meta, "title").is_empty() { raw.clone() } else { text(&meta, "title") };
+                            next.push(json!({"url": url, "title": title, "artist": text(&meta, "artist"), "art": text(&meta, "art")}));
+                            list.set(next.clone());
+                            onchange.call(json!(next));
+                            link.set(String::new());
+                            flash(ctx.toast, "Album saved as one item");
+                        }
                     }
                 });
             }, "Split album" }
         }
-        for item in list() { p { "{text(&item, \"title\")} — {text(&item, \"artist\")}" } }
+        div { class: "mxs-list",
+            for (i, item) in list().into_iter().enumerate() {
+                div { class: "mxs-row",
+                    span { class: "mxs-thumb",
+                        if text(&item, "art").is_empty() { span { "♪" } } else { img { src: "{text(&item, \"art\")}", alt: "" } }
+                    }
+                    div { class: "mxs-fields",
+                        strong { "{text(&item, \"title\")}" }
+                        span { "{text(&item, \"artist\")}" }
+                    }
+                    button { class: "btn ghost", r#type: "button", onclick: move |_| {
+                        let mut next = list();
+                        if i < next.len() { next.remove(i); }
+                        list.set(next.clone());
+                        onchange.call(json!(next));
+                    }, "Remove" }
+                }
+            }
+        }
     }
 }
 
 #[component]
 fn ShopEditor(items: Value, onchange: EventHandler<Value>) -> Element {
     let mut list = use_signal(|| items.as_array().cloned().unwrap_or_default());
-    let incoming = items.clone();
-    use_effect(move || {
-        let next = incoming.as_array().cloned().unwrap_or_default();
-        if list() != next { list.set(next); }
-    });
+    let stamp = items.to_string();
+    let mut seen = use_signal(|| stamp.clone());
+    if seen() != stamp {
+        seen.set(stamp);
+        list.set(items.as_array().cloned().unwrap_or_default());
+    }
     let mut name = use_signal(String::new);
     let mut price = use_signal(String::new);
     rsx! {
@@ -2180,11 +2362,12 @@ fn ShopEditor(items: Value, onchange: EventHandler<Value>) -> Element {
 fn AnimeEditor(items: Value, onchange: EventHandler<Value>) -> Element {
     let ctx = use_context::<Ctx>();
     let mut list = use_signal(|| items.as_array().cloned().unwrap_or_default());
-    let incoming = items.clone();
-    use_effect(move || {
-        let next = incoming.as_array().cloned().unwrap_or_default();
-        if list() != next { list.set(next); }
-    });
+    let stamp = items.to_string();
+    let mut seen = use_signal(|| stamp.clone());
+    if seen() != stamp {
+        seen.set(stamp);
+        list.set(items.as_array().cloned().unwrap_or_default());
+    }
     let mut q = use_signal(String::new);
     let mut hits = use_signal(Vec::<Value>::new);
     rsx! {
@@ -2194,7 +2377,7 @@ fn AnimeEditor(items: Value, onchange: EventHandler<Value>) -> Element {
                 let api = (ctx.api)();
                 let query = q();
                 spawn(async move {
-                    if let Ok(v) = api.get(&format!("/api/anilist?q={query}"), None).await {
+                    if let Ok(v) = api.get(&format!("/api/anilist?q={}", query_escape(&query)), None).await {
                         hits.set(v.get("results").and_then(Value::as_array).cloned().unwrap_or_default());
                     } else if let Ok(v) = document::eval(&format!("fetch('https://graphql.anilist.co',{{method:'POST',headers:{{'content-type':'application/json'}},body:JSON.stringify({{query:'query($q:String){{Page(perPage:8){{media(search:$q,type:ANIME){{id title{{romaji english}} coverImage{{large}} seasonYear episodes format genres averageScore}}}}}}}}',variables:{{q:{}}}}})}}).then(r=>r.json()).then(j=>JSON.stringify((j.data&&j.data.Page&&j.data.Page.media)||[]))", serde_json::to_string(&query).unwrap_or_else(|_| "\"\"".into()))).await {
                         if let Ok(list) = serde_json::from_str::<Vec<Value>>(v.as_str().unwrap_or("[]")) {
@@ -2220,7 +2403,77 @@ fn AnimeEditor(items: Value, onchange: EventHandler<Value>) -> Element {
                 }
             }, "{hit.pointer(\"/title/romaji\").and_then(Value::as_str).unwrap_or(\"Anime\")}" }
         }
-        for item in list() { p { "{text(&item, \"title\")} · {text(&item, \"status\")}" } }
+        div { class: "mxs-list",
+            for (i, item) in list().into_iter().enumerate() {
+                div { class: "mxs-row",
+                    span { class: "mxs-thumb tall",
+                        if text(&item, "cover").is_empty() { span { "▣" } } else { img { src: "{text(&item, \"cover\")}", alt: "" } }
+                    }
+                    div { class: "mxs-fields",
+                        strong { "{text(&item, \"title\")}" }
+                        select { value: if text(&item, "status").is_empty() { "watching".to_string() } else { text(&item, "status") }, onchange: move |e| {
+                            let mut next = list();
+                            if let Some(slot) = next.get_mut(i) { slot["status"] = json!(e.value()); }
+                            list.set(next.clone());
+                            onchange.call(json!(next));
+                        },
+                            option { value: "watching", "Watching" }
+                            option { value: "completed", "Completed" }
+                            option { value: "hold", "On hold" }
+                            option { value: "dropped", "Dropped" }
+                            option { value: "plan", "Plan to watch" }
+                        }
+                        input { placeholder: "Category", value: "{item.get(\"cats\").and_then(Value::as_array).and_then(|a| a.first()).and_then(Value::as_str).unwrap_or(\"\")}", oninput: move |e| {
+                            let mut next = list();
+                            if let Some(slot) = next.get_mut(i) { slot["cats"] = json!([e.value()]); }
+                            list.set(next.clone());
+                            onchange.call(json!(next));
+                        } }
+                    }
+                    button { class: "btn ghost", r#type: "button", onclick: move |_| {
+                        let mut next = list();
+                        if i < next.len() { next.remove(i); }
+                        list.set(next.clone());
+                        onchange.call(json!(next));
+                    }, "Remove" }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn CanvasBits(blocks: Value, onchange: EventHandler<Value>) -> Element {
+    let mut list = use_signal(|| blocks.as_array().cloned().unwrap_or_default());
+    let stamp = blocks.to_string();
+    let mut seen = use_signal(|| stamp.clone());
+    if seen() != stamp {
+        seen.set(stamp);
+        list.set(blocks.as_array().cloned().unwrap_or_default());
+    }
+    let mut txt = use_signal(|| "Your text".to_string());
+    rsx! {
+        div { class: "row",
+            input { value: "{txt}", oninput: move |e| txt.set(e.value()) }
+            button { class: "btn", r#type: "button", onclick: move |_| {
+                let mut next = list();
+                let y = 24 + (next.len() as i64) * 48;
+                next.push(json!({"id": format!("b{}", next.len()), "t": "text", "x": 24, "y": y, "w": 240, "h": 40, "txt": txt(), "c": "#f4f1ea", "fs": 22}));
+                list.set(next.clone());
+                onchange.call(json!(next));
+            }, "Add text" }
+        }
+        for (i, block) in list().into_iter().enumerate() {
+            div { class: "mxs-row",
+                span { "{text(&block, \"txt\")}" }
+                button { class: "btn ghost", r#type: "button", onclick: move |_| {
+                    let mut next = list();
+                    if i < next.len() { next.remove(i); }
+                    list.set(next.clone());
+                    onchange.call(json!(next));
+                }, "Remove" }
+            }
+        }
     }
 }
 
@@ -2842,8 +3095,13 @@ fn Builder() -> Element {
                 body["layout"] = json!("builder");
                 body["blocks"] = json!(blocks());
                 spawn(async move {
-                    let _ = api.put("/api/me", s.as_ref(), body).await;
-                    flash(ctx.toast, "Builder published");
+                    match api.put("/api/me", s.as_ref(), body).await {
+                        Ok(v) => {
+                            ctx.me.set(v.get("profile").cloned());
+                            flash(ctx.toast, "Builder published");
+                        }
+                        Err(e) => flash(ctx.toast, e.message),
+                    }
                 });
             }, "Publish canvas" }
         }

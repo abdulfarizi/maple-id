@@ -49,6 +49,27 @@ pub fn youtube_id(raw: &str) -> String {
         .to_string()
 }
 
+pub fn clean_youtube_playlist(raw: &str) -> String {
+    let v = raw.trim();
+    let candidate = if v.starts_with("http://") || v.starts_with("https://") {
+        v.to_string()
+    } else {
+        format!("https://{v}")
+    };
+    let Ok(u) = Url::parse(&candidate) else {
+        return String::new();
+    };
+    let host = u.host_str().unwrap_or("").trim_start_matches("www.").trim_start_matches("m.").trim_start_matches("music.");
+    if host != "youtube.com" && host != "youtube-nocookie.com" && host != "youtu.be" {
+        return String::new();
+    }
+    let list = u.query_pairs().find(|(k, _)| k == "list").map(|(_, v)| v.into_owned()).unwrap_or_default();
+    if list.is_empty() || !list.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+        return String::new();
+    }
+    format!("https://www.youtube.com/playlist?list={list}")
+}
+
 pub fn clean_spotify(raw: &str) -> String {
     let v = raw.trim();
     let re = Regex::new(r"(?i)^(?:spotify:(playlist|album|track|artist|show|episode):([A-Za-z0-9]{22})|https?://open\.spotify\.com/(?:intl-[a-z]{2,5}/)?(?:embed/)?(playlist|album|track|artist|show|episode)/([A-Za-z0-9]{22}))").unwrap();
