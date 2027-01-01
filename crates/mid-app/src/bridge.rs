@@ -111,6 +111,9 @@ pub async fn handle(method: &str, path: &str, session: Option<&Session>, body: O
         ("GET", "/api/messages") => anon_list(session).await,
         ("POST", path) if path.starts_with("/api/messages/") => anon_send(path.trim_start_matches("/api/messages/"), body.unwrap_or(json!({}))).await,
         ("GET", "/api/market") => market(&query).await,
+        ("GET", "/api/yt-meta") => link_meta(&q(&query, "url").to_string(), false).await,
+        ("GET", "/api/spotify-meta") => link_meta(&q(&query, "url").to_string(), true).await,
+        ("GET", "/api/anilist") => anilist(&q(&query, "q").to_string()).await,
         _ => Err(err("This action needs the M-ID server. Login, cards, and the feed work without it.")),
     }
 }
@@ -666,4 +669,35 @@ async fn market(query: &[(String, String)]) -> Result<Value, ApiError> {
         "sellerName": p.pointer("/sellers/display_name"),
     })).collect();
     Ok(json!({"products": products}))
+}
+
+async fn link_meta(url: &str, spotify: bool) -> Result<Value, ApiError> {
+    let url = url.trim();
+    if url.is_empty() {
+        return Err(err("Paste a link first."));
+    }
+    let endpoint = if spotify {
+        format!("https://open.spotify.com/oembed?url={}", enc(url))
+    } else {
+        format!("https://www.youtube.com/oembed?url={}&format=json", enc(url))
+    };
+    let client = reqwest::Client::new();
+    let data = client.get(endpoint).send().await.map_err(|_| err("Could not read that link."))?.json::<Value>().await.unwrap_or(json!({}));
+    Ok(json!({
+        "url": url,
+        "title": data.get("title").and_then(Value::as_str).unwrap_or(url),
+        "artist": data.get("author_name").and_then(Value::as_str).unwrap_or(""),
+        "art": data.get("thumbnail_url").and_then(Value::as_str).unwrap_or(""),
+    }))
+}
+
+async fn anilist(query: &str) -> Result<Value, ApiError> {
+    let client = reqwest::Client::new();
+    let body = json!({
+        "query": "query($q:String){Page(perPage:8){media(search:$q,type:ANIME){id title{romaji english} coverImage{large} seasonYear episodes format genres averageScore}}}",
+        "variables": { "q": query }
+    });
+    let data = client.post("https://graphql.anilist.co").json(&body).send().await.map_err(|_| err("Could not search anime."))?.json::<Value>().await.unwrap_or(json!({}));
+    let results = data.pointer("/data/Page/media").cloned().unwrap_or(json!([]));
+    Ok(json!({"results": results}))
 }
