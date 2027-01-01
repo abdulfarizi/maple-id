@@ -1,0 +1,11 @@
+[application]
+name = "M-ID"
+default_platform = "web"
+
+[web.app]
+title = "M-ID"
+
+[bundle]
+identifier = "site.mid.app"
+publisher = "M-ID"
+name = "M-ID"
