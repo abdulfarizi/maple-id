@@ -1,0 +1,13 @@
+{
+  "rewrites": [
+    { "source": "/assets/(.*)", "destination": "/dist/assets/$1" },
+    { "source": "/maple-mid-emblem.png", "destination": "/dist/maple-mid-emblem.png" },
+    { "source": "/maple-mid-wordmark.png", "destination": "/dist/maple-mid-wordmark.png" },
+    { "source": "/favicon.png", "destination": "/dist/favicon.png" },
+    { "source": "/favicon.ico", "destination": "/dist/favicon.ico" },
+    { "source": "/icon.svg", "destination": "/dist/icon.svg" },
+    { "source": "/icon-192.png", "destination": "/dist/icon-192.png" },
+    { "source": "/apple-icon.png", "destination": "/dist/apple-icon.png" },
+    { "source": "/((?!dist/|legacy/).*)", "destination": "/dist/index.html" }
+  ]
+}

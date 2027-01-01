@@ -52,6 +52,9 @@ struct Ctx {
     mode: Signal<String>,
     toast: Signal<String>,
     now: Signal<Option<Value>>,
+    menu: Signal<bool>,
+    compose: Signal<bool>,
+    feed_tick: Signal<u32>,
 }
 
 #[component]
@@ -62,7 +65,10 @@ pub fn App() -> Element {
     let mode = use_signal(load_mode);
     let toast = use_signal(String::new);
     let now = use_signal(|| None::<Value>);
-    use_context_provider(|| Ctx { api, session, me, mode, toast, now });
+    let menu = use_signal(|| false);
+    let compose = use_signal(|| false);
+    let feed_tick = use_signal(|| 0u32);
+    use_context_provider(|| Ctx { api, session, me, mode, toast, now, menu, compose, feed_tick });
 
     use_effect(move || {
         let api = api();
@@ -78,6 +84,8 @@ pub fn App() -> Element {
 
     rsx! {
         style { "{CSS}" }
+        document::Link { rel: "icon", href: "/favicon.png" }
+        document::Link { rel: "apple-touch-icon", href: "/apple-icon.png" }
         document::Link { rel: "preconnect", href: "https://fonts.googleapis.com" }
         document::Link { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,700&family=Outfit:wght@400;500;700&display=swap" }
         Router::<Route> {}
@@ -90,59 +98,133 @@ fn Shell() -> Element {
     let route = use_route::<Route>();
     let mode = (ctx.mode)();
     let toast = (ctx.toast)();
+    let signed = (ctx.session)().is_some();
+    let menu_open = (ctx.menu)();
+    let nav = use_navigator();
     rsx! {
         div { class: "app", "data-mode": "{mode}",
-            aside { class: "rail",
-                Link { to: Route::Home {}, class: "brand",
-                    span { class: "mark", "M" }
-                    span { "M-ID" }
-                }
-                nav { class: "nav",
-                    NavItem { to: Route::Home {}, label: "Home", active: matches!(route, Route::Home {}) }
-                    NavItem { to: Route::Explore {}, label: "Explore", active: matches!(route, Route::Explore {}) }
-                    NavItem { to: Route::Feed {}, label: "Feed", active: matches!(route, Route::Feed {}) }
-                    NavItem { to: Route::Market {}, label: "Market", active: matches!(route, Route::Market {}) }
-                    NavItem { to: Route::Messages {}, label: "Messages", active: matches!(route, Route::Messages {} | Route::Thread { .. }) }
-                    NavItem { to: Route::Studio {}, label: "Studio", active: matches!(route, Route::Studio {}) }
-                    NavItem { to: Route::Alerts {}, label: "Alerts", active: matches!(route, Route::Alerts {}) }
-                    NavItem { to: Route::Settings {}, label: "Settings", active: matches!(route, Route::Settings {}) }
-                    if (ctx.session)().is_some() {
-                        button { onclick: move |_| {
-                            let api = (ctx.api)();
-                            let s = (ctx.session)();
-                            spawn(async move { let _ = api.post("/api/auth/logout", s.as_ref(), json!({})).await; });
-                            save_session(None);
-                            ctx.session.set(None);
-                            ctx.me.set(None);
-                        }, "Log out" }
-                    } else {
-                        NavItem { to: Route::Login {}, label: "Log in", active: matches!(route, Route::Login {}) }
+            header { class: "topbar",
+                button { class: "iconbtn", aria_label: "Open menu", onclick: move |_| ctx.menu.set(true),
+                    svg { view_box: "0 0 24 24", fill: "none",
+                        path { d: "M4 7h16M4 12h16M4 17h10", stroke: "currentColor", stroke_width: "2.2", stroke_linecap: "round" }
                     }
                 }
-            }
-            main { class: "stage",
-                div { class: "top",
-                    span { class: "muted", "One link for every handle." }
-                    button { class: "btn ghost", onclick: move |_| {
+                Link { to: Route::Home {}, class: "brand",
+                    img { class: "emblem", src: "/maple-mid-emblem.png", alt: "" }
+                    img { class: "word", src: "/maple-mid-wordmark.png", alt: "M-ID" }
+                }
+                div { class: "tb-end",
+                    if signed {
+                        button { class: "iconbtn", aria_label: "Private messages", onclick: move |_| { nav.push(Route::Messages {}); },
+                            svg { view_box: "0 0 24 24", fill: "none",
+                                rect { x: "3", y: "5.5", width: "18", height: "13", rx: "3", stroke: "currentColor", stroke_width: "2" }
+                                path { d: "M4.5 8 12 13.2 19.5 8", stroke: "currentColor", stroke_width: "2", stroke_linecap: "round" }
+                            }
+                        }
+                        Link { to: Route::Studio {}, class: "studio-pill", "Studio" }
+                    } else {
+                        Link { to: Route::Login {}, class: "studio-pill", "Log in" }
+                    }
+                    button { class: "iconbtn", aria_label: if mode == "light" { "Dark mode" } else { "Light mode" }, onclick: move |_| {
                         let next = if (ctx.mode)() == "light" { "dark" } else { "light" };
                         save_mode(next);
                         ctx.mode.set(next.to_string());
-                    }, if mode == "light" { "Dark" } else { "Light" } }
+                    }, if mode == "light" { "☾" } else { "☀" } }
                 }
-                Outlet::<Route> {}
             }
+            div { class: if menu_open { "scrim open" } else { "scrim" }, onclick: move |_| ctx.menu.set(false) }
+            aside { class: if menu_open { "drawer open" } else { "drawer" },
+                div { class: "row", style: "justify-content:space-between;margin-bottom:8px",
+                    strong { "M-ID" }
+                    button { class: "iconbtn", aria_label: "Close menu", onclick: move |_| ctx.menu.set(false), "✕" }
+                }
+                Link { to: Route::Home {}, class: if matches!(route, Route::Home {} | Route::Feed {}) { "on" } else { "" }, onclick: move |_| ctx.menu.set(false), if signed { "Feed" } else { "Home" } }
+                Link { to: Route::Explore {}, class: if matches!(route, Route::Explore {}) { "on" } else { "" }, onclick: move |_| ctx.menu.set(false), "Explore" }
+                Link { to: Route::Market {}, onclick: move |_| ctx.menu.set(false), "Marketplace" }
+                if signed {
+                    if let Some(slug) = (ctx.me)().and_then(|p| p.get("slug").and_then(Value::as_str).map(|s| s.to_string())) {
+                        Link { to: Route::Profile { slug }, onclick: move |_| ctx.menu.set(false), "My card" }
+                    }
+                    Link { to: Route::Studio {}, onclick: move |_| ctx.menu.set(false), "Studio" }
+                    Link { to: Route::Alerts {}, onclick: move |_| ctx.menu.set(false), "Alerts" }
+                    Link { to: Route::Messages {}, onclick: move |_| ctx.menu.set(false), "Messages" }
+                    button { class: "menu", onclick: move |_| {
+                        let api = (ctx.api)();
+                        let s = (ctx.session)();
+                        spawn(async move { let _ = api.post("/api/auth/logout", s.as_ref(), json!({})).await; });
+                        save_session(None);
+                        ctx.session.set(None);
+                        ctx.me.set(None);
+                        ctx.menu.set(false);
+                    }, "Log out" }
+                } else {
+                    Link { to: Route::Login {}, onclick: move |_| ctx.menu.set(false), "Log in" }
+                }
+                Link { to: Route::Settings {}, onclick: move |_| ctx.menu.set(false), "Settings" }
+            }
+            main { class: "stage", Outlet::<Route> {} }
             nav { class: "dock",
-                Link { to: Route::Home {}, class: if matches!(route, Route::Home {}) { "active" } else { "" }, "Home" }
+                Link { to: Route::Home {}, class: if matches!(route, Route::Home {} | Route::Feed {}) { "active" } else { "" }, "Home" }
                 Link { to: Route::Explore {}, class: if matches!(route, Route::Explore {}) { "active" } else { "" }, "Explore" }
-                Link { to: Route::Feed {}, class: if matches!(route, Route::Feed {}) { "active" } else { "" }, "Feed" }
+                button { class: "dock-post", aria_label: "Create a post", onclick: move |_| {
+                    if (ctx.session)().is_some() { ctx.compose.set(true); }
+                    else { nav.push(Route::Login {}); }
+                }, "+" }
                 Link { to: Route::Market {}, class: if matches!(route, Route::Market {}) { "active" } else { "" }, "Market" }
                 Link { to: Route::Studio {}, class: if matches!(route, Route::Studio {}) { "active" } else { "" }, "You" }
+            }
+            if (ctx.compose)() {
+                ComposeSheet {}
             }
             if let Some(track) = (ctx.now)() {
                 Player { track }
             }
             if !toast.is_empty() {
                 div { class: "toast", "{toast}" }
+            }
+        }
+    }
+}
+
+#[component]
+fn ComposeSheet() -> Element {
+    let mut ctx = use_context::<Ctx>();
+    let mut title = use_signal(String::new);
+    let mut body = use_signal(String::new);
+    let mut cat = use_signal(|| "general".to_string());
+    let mut note = use_signal(String::new);
+    let nav = use_navigator();
+    rsx! {
+        div { class: "sheet", onclick: move |_| ctx.compose.set(false),
+            div { class: "sheet-card", onclick: move |e| e.stop_propagation(),
+                h2 { "New post" }
+                input { placeholder: "Title", value: "{title}", oninput: move |e| title.set(e.value()) }
+                textarea { placeholder: "What are you sharing?", value: "{body}", oninput: move |e| body.set(e.value()) }
+                select { value: "{cat}", onchange: move |e| cat.set(e.value()),
+                    option { value: "general", "General" }
+                    option { value: "gaming", "Gaming" }
+                    option { value: "showcase", "Showcase" }
+                    option { value: "help", "Help" }
+                }
+                p { class: "err", "{note}" }
+                div { class: "row",
+                    button { class: "btn ghost", onclick: move |_| ctx.compose.set(false), "Cancel" }
+                    button { class: "btn", onclick: move |_| {
+                        let api = (ctx.api)();
+                        let s = (ctx.session)();
+                        let payload = json!({"title": title(), "body": body(), "category": cat()});
+                        spawn(async move {
+                            match api.post("/api/forum/posts", s.as_ref(), payload).await {
+                                Ok(_) => {
+                                    ctx.compose.set(false);
+                                    ctx.feed_tick.set((ctx.feed_tick)() + 1);
+                                    nav.push(Route::Home {});
+                                }
+                                Err(e) => note.set(e.message),
+                            }
+                        });
+                    }, "Post" }
+                }
             }
         }
     }
@@ -351,36 +433,18 @@ fn Feed() -> Element {
             }
         });
     };
-    use_effect(move || reload());
+    let tick = (ctx.feed_tick)();
+    use_effect(move || {
+        let _ = tick;
+        reload();
+    });
     rsx! {
         h1 { "Feed" }
         if (ctx.session)().is_none() {
             p { class: "lede", "Log in to post, comment, and message members." }
             Link { to: Route::Login {}, class: "btn", "Log in" }
         } else {
-            div { class: "panel",
-                input { placeholder: "Title", value: "{title}", oninput: move |e| title.set(e.value()) }
-                textarea { placeholder: "What are you sharing?", value: "{body}", oninput: move |e| body.set(e.value()) }
-                div { class: "row",
-                    select { value: "{cat}", onchange: move |e| cat.set(e.value()),
-                        option { value: "general", "General" }
-                        option { value: "gaming", "Gaming" }
-                        option { value: "showcase", "Showcase" }
-                        option { value: "help", "Help" }
-                    }
-                    button { class: "btn", onclick: move |_| {
-                        let api = (ctx.api)();
-                        let s = (ctx.session)();
-                        let payload = json!({"title": title(), "body": body(), "category": cat()});
-                        spawn(async move {
-                            match api.post("/api/forum/posts", s.as_ref(), payload).await {
-                                Ok(_) => { title.set(String::new()); body.set(String::new()); reload(); }
-                                Err(e) => note.set(e.message),
-                            }
-                        });
-                    }, "Post" }
-                }
-            }
+            p { class: "lede", "Tap + to write a post." }
         }
         p { class: "err", "{note}" }
         for post in posts() {
@@ -541,9 +605,12 @@ fn Profile(slug: String) -> Element {
                             }
                         }, "Play" }
                     }
+                    if (ctx.me)().and_then(|me| me.get("slug").and_then(Value::as_str).map(|s| s == slug)).unwrap_or(false) {
+                        Link { to: Route::Studio {}, class: "owner-bar", "✎  This is your card — edit in Studio" }
+                    }
                 }
                 LinkSection { title: "Games", rows: p.get("gaming").cloned().unwrap_or(json!([])) }
-                LinkSection { title: "Socials", rows: p.get("channels").cloned().unwrap_or(json!([])) }
+                LinkSection { title: "Socials & channels", rows: p.get("channels").cloned().unwrap_or(json!([])) }
                 Collection { title: if text(&p,"musicTitle").is_empty() {"Music I like".into()} else { text(&p,"musicTitle") }, items: p.get("musicLikes").cloned().unwrap_or(json!([])) }
                 if p.get("animeOn").and_then(Value::as_bool) != Some(false) {
                     Collection { title: if text(&p,"animeTitle").is_empty() {"Anime".into()} else { text(&p,"animeTitle") }, items: p.get("anime").cloned().unwrap_or(json!([])) }
@@ -585,20 +652,52 @@ fn Profile(slug: String) -> Element {
 
 #[component]
 fn LinkSection(title: String, rows: Value) -> Element {
+    let ctx = use_context::<Ctx>();
     let list = rows.as_array().cloned().unwrap_or_default();
     if list.is_empty() { return rsx! {}; }
     rsx! {
-        section { class: "panel", style: "margin-top:14px",
-            h2 { "{title}" }
-            div { class: "links",
-                for row in list {
+        section { class: "list",
+            h2 { span { "{title}" } }
+            ul { class: "tiles",
+                for (i, row) in list.into_iter().enumerate() {
                     {
-                        let value = text(&row, "value");
-                        let href = if value.starts_with("http") { value.clone() } else { String::new() };
+                        let value = text(&row, "value").trim().to_string();
+                        let platform = text(&row, "platform").trim().to_string();
+                        let href = if value.starts_with("http://") || value.starts_with("https://") { value.clone() } else { String::new() };
+                        let mark = platform.chars().next().unwrap_or('•').to_string();
+                        let n = format!("{:02}", i + 1);
                         rsx! {
-                            div { class: "link",
-                                span { "{text(&row, \"platform\")}" }
-                                if href.is_empty() { strong { "{value}" } } else { a { href: "{href}", target: "_blank", "Open" } }
+                            li { class: "tile-row",
+                                if href.is_empty() {
+                                    button { class: "tile", r#type: "button", onclick: {
+                                        let value = value.clone();
+                                        let platform = platform.clone();
+                                        move |_| {
+                                            copy_value(value.clone());
+                                            flash(ctx.toast, format!("{platform} copied"));
+                                        }
+                                    },
+                                        span { class: "n", "{n}" }
+                                        span { class: "ico", "{mark}" }
+                                        span { class: "txt", b { "{platform}" } small { "{value}" } }
+                                        span { class: "go", "Copy" }
+                                    }
+                                } else {
+                                    a { class: "tile", href: "{href}", target: "_blank", rel: "noopener noreferrer",
+                                        span { class: "n", "{n}" }
+                                        span { class: "ico", "{mark}" }
+                                        span { class: "txt", b { "{platform}" } small { "{value}" } }
+                                        span { class: "go", "Open" }
+                                    }
+                                    button { class: "tile-copy", r#type: "button", aria_label: "Copy {platform}", onclick: {
+                                        let value = value.clone();
+                                        let platform = platform.clone();
+                                        move |_| {
+                                            copy_value(value.clone());
+                                            flash(ctx.toast, format!("{platform} copied"));
+                                        }
+                                    }, "⧉" }
+                                }
                             }
                         }
                     }
@@ -606,6 +705,13 @@ fn LinkSection(title: String, rows: Value) -> Element {
             }
         }
     }
+}
+
+fn copy_value(value: String) {
+    spawn(async move {
+        let script = format!("navigator.clipboard.writeText({})", serde_json::to_string(&value).unwrap_or_else(|_| "\"\"".into()));
+        let _ = document::eval(&script).await;
+    });
 }
 
 #[component]
