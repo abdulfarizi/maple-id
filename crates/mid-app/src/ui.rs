@@ -1760,8 +1760,19 @@ fn Studio() -> Element {
                             }
                         }
                         match api.put("/api/me", s.as_ref(), body).await {
-                            Ok(v) => { ctx.me.set(v.get("profile").cloned()); note.set("Published.".into()); }
-                            Err(e) => note.set(e.message),
+                            Ok(v) => {
+                                let slug = v.get("profile").and_then(|p| p.get("slug")).and_then(Value::as_str).unwrap_or("").to_string();
+                                ctx.me.set(v.get("profile").cloned());
+                                note.set("Published.".into());
+                                flash(ctx.toast, "Published");
+                                if !slug.is_empty() {
+                                    let _ = document::eval(&format!("location.assign('/{slug}')")).await;
+                                }
+                            }
+                            Err(e) => {
+                                note.set(e.message.clone());
+                                flash(ctx.toast, e.message);
+                            }
                         }
                     });
                 }, "Publish" }
@@ -2203,41 +2214,12 @@ fn ChatBubble(body: String, mine: bool) -> Element {
 fn ChatBar(mut draft: Signal<String>, slug: String, group: String, mut messages: Signal<Vec<Value>>) -> Element {
     let ctx = use_context::<Ctx>();
     let mut recording = use_signal(|| false);
+    let mut menu = use_signal(|| false);
     rsx! {
-        div { class: "wa-bar",
-            for sticker in ["⭐", "🔥", "😂", "❤️", "👍", "🍁"] {
-                button { class: "wa-sticker", r#type: "button", onclick: {
-                    let slug = slug.clone();
-                    let group = group.clone();
-                    move |_| { send_chat(ctx, slug.clone(), group.clone(), sticker.to_string(), messages); }
-                }, "{sticker}" }
+        div { class: "wa-bar wa-compose",
+            button { class: "btn btn-sm", r#type: "button", aria_label: "Stickers and notes", onclick: move |_| menu.set(!menu()),
+                i { class: "fa-solid fa-bars" }
             }
-            button { class: "btn btn-sm", r#type: "button", title: "Voice note", onclick: {
-                let slug = slug.clone();
-                let group = group.clone();
-                move |_| {
-                    if recording() {
-                        recording.set(false);
-                        send_note(ctx, slug.clone(), group.clone(), false, messages);
-                    } else {
-                        recording.set(true);
-                        spawn(async move { let _ = document::eval("window.__midRecord(false)").await; });
-                    }
-                }
-            }, if recording() { "Send note" } else { "Mic" } }
-            button { class: "btn btn-sm", r#type: "button", title: "Video note", onclick: {
-                let slug = slug.clone();
-                let group = group.clone();
-                move |_| {
-                    if recording() {
-                        recording.set(false);
-                        send_note(ctx, slug.clone(), group.clone(), true, messages);
-                    } else {
-                        recording.set(true);
-                        spawn(async move { let _ = document::eval("window.__midRecord(true)").await; });
-                    }
-                }
-            }, if recording() { "Send video" } else { "Video" } }
             input { value: "{draft}", oninput: move |e| draft.set(e.value()), placeholder: "Message" }
             button { class: "btn btn-accent", r#type: "button", onclick: {
                 let slug = slug.clone();
@@ -2248,6 +2230,45 @@ fn ChatBar(mut draft: Signal<String>, slug: String, group: String, mut messages:
                     send_chat(ctx, slug.clone(), group.clone(), body, messages);
                 }
             }, "Send" }
+            if menu() {
+                div { class: "wa-more",
+                    for sticker in ["⭐", "🔥", "😂", "❤️", "👍", "🍁"] {
+                        button { class: "wa-sticker", r#type: "button", onclick: {
+                            let slug = slug.clone();
+                            let group = group.clone();
+                            move |_| { menu.set(false); send_chat(ctx, slug.clone(), group.clone(), sticker.to_string(), messages); }
+                        }, "{sticker}" }
+                    }
+                    button { class: "btn btn-sm", r#type: "button", onclick: {
+                        let slug = slug.clone();
+                        let group = group.clone();
+                        move |_| {
+                            if recording() {
+                                recording.set(false);
+                                menu.set(false);
+                                send_note(ctx, slug.clone(), group.clone(), false, messages);
+                            } else {
+                                recording.set(true);
+                                spawn(async move { let _ = document::eval("window.__midRecord(false)").await; });
+                            }
+                        }
+                    }, if recording() { "Send voice note" } else { "Voice note" } }
+                    button { class: "btn btn-sm", r#type: "button", onclick: {
+                        let slug = slug.clone();
+                        let group = group.clone();
+                        move |_| {
+                            if recording() {
+                                recording.set(false);
+                                menu.set(false);
+                                send_note(ctx, slug.clone(), group.clone(), true, messages);
+                            } else {
+                                recording.set(true);
+                                spawn(async move { let _ = document::eval("window.__midRecord(true)").await; });
+                            }
+                        }
+                    }, if recording() { "Send video note" } else { "Video note" } }
+                }
+            }
         }
     }
 }
