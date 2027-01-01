@@ -28,6 +28,11 @@ main#app { padding-bottom: calc(var(--dock-space, 96px) + 12px); }
 .mx-anime article strong, .mx-anime article span { display: block; padding: 0 10px; }
 .mx-anime article strong { margin-top: 8px; font-size: 14px; }
 .mx-anime article span { margin: 4px 0 10px; color: var(--muted); font-size: 12px; }
+.mpx-mini, .mpx-mini.in { position: fixed !important; left: 50% !important; bottom: calc(var(--dock-space, 92px) + 8px) !important; top: auto !important; transform: translateX(-50%) !important; opacity: 1 !important; z-index: 95; width: min(520px, calc(100vw - 24px)); display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 18px; background: var(--panel-solid); border: 1px solid var(--line); }
+.mpx-yt { width: 160px; height: 90px; border: 0; border-radius: 10px; }
+.mpx-audio { max-width: 180px; }
+body.fm-swipe-on main#app { padding: 0; }
+body.fm-swipe-on .foot { display: none; }
 #maple-home { padding-bottom: 28px; }
 :root[data-mode=light] {
   --fx-bg: #faf6f2;
