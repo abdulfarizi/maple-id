@@ -114,6 +114,7 @@ pub async fn handle(method: &str, path: &str, session: Option<&Session>, body: O
         ("GET", "/api/yt-meta") => link_meta(&q(&query, "url").to_string(), false).await,
         ("GET", "/api/spotify-meta") => link_meta(&q(&query, "url").to_string(), true).await,
         ("GET", "/api/anilist") => anilist(&q(&query, "q").to_string()).await,
+        ("GET", "/api/album-tracks") => album_tracks(&q(&query, "url").to_string()).await,
         _ => Err(err("This action needs the M-ID server. Login, cards, and the feed work without it.")),
     }
 }
@@ -689,6 +690,42 @@ async fn link_meta(url: &str, spotify: bool) -> Result<Value, ApiError> {
         "artist": data.get("author_name").and_then(Value::as_str).unwrap_or(""),
         "art": data.get("thumbnail_url").and_then(Value::as_str).unwrap_or(""),
     }))
+}
+
+async fn album_tracks(url: &str) -> Result<Value, ApiError> {
+    let raw = url.trim();
+    if raw.is_empty() {
+        return Err(err("Paste an album or playlist link first."));
+    }
+    let spotify = mid_core::links::clean_spotify(raw);
+    let playlist = mid_core::links::clean_youtube_playlist(raw);
+    let client = reqwest::Client::new();
+    if spotify.contains("/album/") || spotify.contains("/playlist/") || !playlist.is_empty() {
+        let meta_url = if playlist.is_empty() { spotify.clone() } else { playlist.clone() };
+        let endpoint = if playlist.is_empty() {
+            format!("https://open.spotify.com/oembed?url={}", enc(&meta_url))
+        } else {
+            format!("https://www.youtube.com/oembed?url={}&format=json", enc(&meta_url))
+        };
+        let data = match client.get(endpoint).send().await {
+            Ok(response) if response.status().is_success() => response.json::<Value>().await.unwrap_or(json!({})),
+            _ => json!({}),
+        };
+        let title = data.get("title").and_then(Value::as_str).unwrap_or(if playlist.is_empty() { "Album" } else { "Playlist" });
+        let art = data.get("thumbnail_url").and_then(Value::as_str).unwrap_or("");
+        let artist = data.get("author_name").and_then(Value::as_str).unwrap_or("");
+        return Ok(json!({
+            "kind": if playlist.is_empty() { "album" } else { "youtube-playlist" },
+            "title": title,
+            "tracks": [{
+                "url": meta_url,
+                "title": title,
+                "artist": artist,
+                "art": art
+            }]
+        }));
+    }
+    Err(err("Use a Spotify album or playlist link, or a YouTube playlist link."))
 }
 
 async fn anilist(query: &str) -> Result<Value, ApiError> {

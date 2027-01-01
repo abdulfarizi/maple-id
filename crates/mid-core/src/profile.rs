@@ -1,5 +1,5 @@
 use crate::config::*;
-use crate::links::{clean_donate, clean_pay_qr, clean_spotify};
+use crate::links::{clean_donate, clean_pay_qr, clean_spotify, clean_youtube_playlist};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -453,11 +453,15 @@ fn clean_music_likes(v: &Value) -> Value {
                 }
                 return Some(song);
             }
-            let url = clean_spotify(x.get("url").and_then(Value::as_str).unwrap_or(""));
+            let raw = x.get("url").and_then(Value::as_str).unwrap_or("");
+            let mut url = clean_spotify(raw);
+            if url.is_empty() {
+                url = clean_youtube_playlist(raw);
+            }
             if url.is_empty() || !seen.insert(url.clone()) {
                 return None;
             }
-            if !(url.contains("/track/") || url.contains("/album/") || url.contains("/playlist/") || url.contains("/episode/") || url.contains("youtube.com/watch")) {
+            if !(url.contains("/track/") || url.contains("/album/") || url.contains("/playlist/") || url.contains("/episode/") || url.contains("youtube.com/watch") || url.contains("youtube.com/playlist")) {
                 return None;
             }
             let art = x.get("art").and_then(Value::as_str).unwrap_or("");
