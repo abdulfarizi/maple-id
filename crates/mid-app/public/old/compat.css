@@ -47,6 +47,23 @@ main#app { padding-bottom: calc(var(--dock-space, 96px) + 12px); }
   .wa-bar input { min-width: 0; flex: 1 1 140px; }
   .wa-head { flex-wrap: wrap; }
 }
+.star-frame { display: block; width: 100%; height: calc(100dvh - 168px); border: 0; background: transparent; }
+body:has(#star-card) #mp-mini { display: none !important; }
+.card-page.star-hidden { display: none !important; }
+.topbar, .dock, .sh-drawer {
+  background: color-mix(in srgb, var(--panel-solid, #111) 55%, transparent) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(1.7) !important;
+  backdrop-filter: blur(28px) saturate(1.7) !important;
+  border: 1px solid color-mix(in srgb, #fff 22%, transparent) !important;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 35%, transparent), 0 12px 40px -18px rgba(0,0,0,.45);
+}
+.dock { border-radius: 999px !important; }
+.sh-drawer { border-radius: 0 28px 28px 0; }
+.sh-item.on, .dock-i.on {
+  background: color-mix(in srgb, #fff 16%, transparent);
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 40%, transparent);
+}
 .studio { margin-left: auto; margin-right: auto; }
 .editor .tabs {
   display: flex;
