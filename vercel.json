@@ -9,6 +9,8 @@
     { "source": "/icon-192.png", "destination": "/dist/icon-192.png" },
     { "source": "/apple-icon.png", "destination": "/dist/apple-icon.png" },
     { "source": "/old/(.*)", "destination": "/dist/old/$1" },
+    { "source": "/owner", "destination": "/dist/owner/index.html" },
+    { "source": "/owner/(.*)", "destination": "/dist/owner/$1" },
     { "source": "/((?!dist/|legacy/|api/).*)", "destination": "/dist/index.html" }
   ]
 }

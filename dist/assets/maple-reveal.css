@@ -1,0 +1,1 @@
+.rv{opacity:0;transform:translateY(26px)scale(.97)}.rv.rv-on{opacity:1;transition:opacity .5s ease var(--rv-d,0s),transform .6s cubic-bezier(.22,1,.36,1) var(--rv-d,0s);transform:none}@media (prefers-reduced-motion:reduce){.rv{opacity:1;transition:none;transform:none}}

@@ -1015,7 +1015,10 @@ fn Profile(slug: String) -> Element {
     rsx! {
         p { class: "muted", "{note}" }
         if let Some(p) = profile() {
-            div { class: "card-page", "data-theme": "{text(&p, \"theme\")}", "data-cstyle": if text(&p, "cardStyle").is_empty() { "default".to_string() } else { text(&p, "cardStyle") },
+            if text(&p, "layout") == "star" {
+                StarCard { profile: p.clone() }
+            }
+            div { class: if text(&p, "layout") == "star" { "card-page star-hidden" } else { "card-page" }, "data-theme": "{text(&p, \"theme\")}", "data-cstyle": if text(&p, "cardStyle").is_empty() { "default".to_string() } else { text(&p, "cardStyle") },
             div { class: "pc-left",
             article { class: "idcard", "data-theme": "{text(&p, \"theme\")}", "data-frame": "{text(&p, \"frame\")}", "data-shape": "{text(&p, \"avatarShape\")}",
                 div { class: "idcard-banner",
@@ -1141,6 +1144,7 @@ fn Profile(slug: String) -> Element {
                 }
             }
             }
+                if text(&p, "layout") != "star" {
                 LinkSection { title: "Games", rows: p.get("gaming").cloned().unwrap_or(json!([])) }
                 LinkSection { title: "Socials & channels", rows: p.get("channels").cloned().unwrap_or(json!([])) }
                 if p.get("musicOn").and_then(Value::as_bool) != Some(false) {
@@ -1197,6 +1201,7 @@ fn Profile(slug: String) -> Element {
                             });
                         }
                     }, "Send anonymously" }
+                }
                 }
             }
         }
@@ -1265,6 +1270,21 @@ fn copy_value(value: String) {
         let script = format!("navigator.clipboard.writeText({})", serde_json::to_string(&value).unwrap_or_else(|_| "\"\"".into()));
         let _ = document::eval(&script).await;
     });
+}
+
+#[component]
+fn StarCard(profile: Value) -> Element {
+    let packed = serde_json::to_string(&profile).unwrap_or_else(|_| "{}".into());
+    use_effect(move || {
+        let packed = packed.clone();
+        spawn(async move {
+            let script = format!("(function(){{var f=document.getElementById('star-card'); if(!f) return; var p={packed}; var go=function(){{ try{{ f.contentWindow.renderCard(p); }}catch(e){{}} }}; f.addEventListener('load', go); if(f.contentWindow && f.contentWindow.renderCard) go(); }})()");
+            let _ = document::eval(&script).await;
+        });
+    });
+    rsx! {
+        iframe { id: "star-card", class: "star-frame", title: "Card", src: "/owner/index.html?embed=1" }
+    }
 }
 
 fn support_link(profile: &Value) -> String {
@@ -1585,6 +1605,11 @@ fn Studio() -> Element {
                         " Clear glass look"
                     }
                     Field { label: "Frost", value: d.get("glassBlur").map(|v| v.to_string()).unwrap_or_else(|| "14".into()), onchange: move |v: String| set_value(&mut draft, "glassBlur", json!(v.parse::<i64>().unwrap_or(14))) }
+                }
+                fieldset {
+                    legend { "Glass slides background" }
+                    Field { label: "Background", value: if text(&d, "deckBg").is_empty() { "theme".to_string() } else { text(&d, "deckBg") }, onchange: move |v| set_field(&mut draft, "deckBg", v) }
+                    Field { label: "Picture, GIF, or video URL", value: text(&d, "deckBgUrl"), onchange: move |v| set_field(&mut draft, "deckBgUrl", v) }
                 }
                 fieldset {
                     legend { "Card frame" }
